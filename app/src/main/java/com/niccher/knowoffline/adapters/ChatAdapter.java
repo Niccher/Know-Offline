@@ -22,8 +22,8 @@ public class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
 
     public ChatAdapter(List<ChatMessage> messageList) {
         this.messageList = messageList;
-        // Initializes a clean 24-hour timestamp format (e.g., "19:05")
-        this.timeFormatter = new SimpleDateFormat("HH:mm", Locale.getDefault());
+        // Initializes a detailed timestamp format (e.g., "Tue, Jul 7, 2026 8:15:30 PM")
+        this.timeFormatter = new SimpleDateFormat("EEE, MMM d, yyyy h:mm:ss a", Locale.getDefault());
     }
 
     @Override

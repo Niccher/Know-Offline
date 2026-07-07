@@ -18,6 +18,22 @@ public class SettingsActivity extends AppCompatActivity {
             getSupportActionBar().setDisplayHomeAsUpEnabled(true);
             getSupportActionBar().setTitle("Settings");
         }
+
+        android.widget.EditText editSystemPrompt = findViewById(R.id.edit_system_prompt);
+        android.widget.Button btnSavePrompt = findViewById(R.id.btn_save_prompt);
+        
+        android.content.SharedPreferences prefs = getSharedPreferences("KnowOfflinePrefs", MODE_PRIVATE);
+        String currentPrompt = prefs.getString("systemPrompt", "");
+        editSystemPrompt.setText(currentPrompt);
+        
+        btnSavePrompt.setOnClickListener(new android.view.View.OnClickListener() {
+            @Override
+            public void onClick(android.view.View v) {
+                String promptText = editSystemPrompt.getText().toString().trim();
+                prefs.edit().putString("systemPrompt", promptText).apply();
+                android.widget.Toast.makeText(SettingsActivity.this, "System prompt saved!", android.widget.Toast.LENGTH_SHORT).show();
+            }
+        });
     }
 
     @Override

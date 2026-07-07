@@ -22,11 +22,19 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.navigation.NavigationView;
 import com.niccher.knowoffline.adapters.ChatAdapter;
+import com.niccher.knowoffline.db.AppDatabase;
+import com.niccher.knowoffline.db.ChatSession;
+import com.niccher.knowoffline.db.ChatMessageEntity;
+import android.content.SharedPreferences;
+import android.view.Menu;
 
 import java.util.ArrayList;
 import java.util.List;
 
 public class MainActivity extends AppCompatActivity implements NavigationView.OnNavigationItemSelectedListener {
+
+    private AppDatabase db;
+    private long currentSessionId = -1;
 
     private DrawerLayout drawerLayout;
     private LinearLayout layoutWelcome;
@@ -59,12 +67,34 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                 R.string.nav_open, R.string.nav_close);
         drawerLayout.addDrawerListener(toggle);
         toggle.syncState();
+        
+        db = AppDatabase.getDatabase(this);
+        loadSessionsIntoDrawer();
 
         // Initialize Android Views
         layoutWelcome = findViewById(R.id.layout_welcome);
         recyclerChat = findViewById(R.id.recycler_chat);
         inputMessage = findViewById(R.id.input_message);
         btnSend = findViewById(R.id.btn_send);
+        android.widget.Spinner spinnerModels = findViewById(R.id.spinner_models);
+
+        // Setup Spinner
+        List<String> availableModels = new ArrayList<>();
+        availableModels.add("Google Gemma 2B");
+        availableModels.add("Meta Llama-3 8B");
+        availableModels.add("Microsoft Phi-3 Mini");
+        
+        android.widget.ArrayAdapter<String> spinnerAdapter = new android.widget.ArrayAdapter<>(this, android.R.layout.simple_spinner_item, availableModels);
+        spinnerAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spinnerModels.setAdapter(spinnerAdapter);
+
+        // Load active model from preferences
+        android.content.SharedPreferences prefs = getSharedPreferences("KnowOfflinePrefs", MODE_PRIVATE);
+        String activeModel = prefs.getString("activeModel", "Google Gemma 2B");
+        int spinnerPosition = spinnerAdapter.getPosition(activeModel);
+        if (spinnerPosition >= 0) {
+            spinnerModels.setSelection(spinnerPosition);
+        }
 
         // Setup RecyclerView config
         messageList = new ArrayList<>();
@@ -93,10 +123,13 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         int id = item.getItemId();
 
         if (id == R.id.nav_new_chat) {
+            currentSessionId = -1;
             messageList.clear();
             chatAdapter.notifyDataSetChanged();
             recyclerChat.setVisibility(View.GONE);
             layoutWelcome.setVisibility(View.VISIBLE);
+        } else if (item.getGroupId() == 100) {
+            loadSession(id);
         } else if (id == R.id.nav_settings) {
             startActivity(new Intent(this, SettingsActivity.class));
         } else if (id == R.id.nav_theme) {
@@ -108,6 +141,44 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
         drawerLayout.closeDrawer(GravityCompat.START);
         return true;
+    }
+
+    private void loadSessionsIntoDrawer() {
+        new Thread(() -> {
+            List<ChatSession> sessions = db.chatDao().getAllSessions();
+            runOnUiThread(() -> {
+                NavigationView navigationView = findViewById(R.id.nav_view);
+                Menu menu = navigationView.getMenu();
+                menu.removeGroup(100);
+                for (ChatSession session : sessions) {
+                    MenuItem item = menu.add(100, (int) session.id, Menu.NONE, session.title);
+                    item.setIcon(android.R.drawable.ic_menu_recent_history);
+                }
+            });
+        }).start();
+    }
+
+    private void loadSession(long sessionId) {
+        currentSessionId = sessionId;
+        new Thread(() -> {
+            List<ChatMessageEntity> msgs = db.chatDao().getMessagesForSession(sessionId);
+            runOnUiThread(() -> {
+                messageList.clear();
+                for (ChatMessageEntity m : msgs) {
+                    messageList.add(new ChatMessage(m.text, m.type, m.timestamp));
+                }
+                chatAdapter.notifyDataSetChanged();
+                
+                if (messageList.isEmpty()) {
+                    layoutWelcome.setVisibility(View.VISIBLE);
+                    recyclerChat.setVisibility(View.GONE);
+                } else {
+                    layoutWelcome.setVisibility(View.GONE);
+                    recyclerChat.setVisibility(View.VISIBLE);
+                    recyclerChat.scrollToPosition(messageList.size() - 1);
+                }
+            });
+        }).start();
     }
 
     @Override
@@ -127,15 +198,31 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         }
 
         // Add user message to UI update block
-        messageList.add(new ChatMessage(userText, ChatMessage.TYPE_USER));
+        ChatMessage userMessage = new ChatMessage(userText, ChatMessage.TYPE_USER);
+        messageList.add(userMessage);
         chatAdapter.notifyItemInserted(messageList.size() - 1);
         recyclerChat.smoothScrollToPosition(messageList.size() - 1);
 
         // Clear input field box immediately
         inputMessage.setText("");
+        
+        saveMessageToDb(userMessage);
 
         // Simulate local LLM model thinking delay and streaming response
         simulateLocalModelResponse();
+    }
+    
+    private void saveMessageToDb(ChatMessage msg) {
+        new Thread(() -> {
+            if (currentSessionId == -1) {
+                String title = msg.getMessage().length() > 20 ? msg.getMessage().substring(0, 20) + "..." : msg.getMessage();
+                ChatSession newSession = new ChatSession(title, System.currentTimeMillis());
+                currentSessionId = db.chatDao().insertSession(newSession);
+                runOnUiThread(this::loadSessionsIntoDrawer);
+            }
+            ChatMessageEntity entity = new ChatMessageEntity(currentSessionId, msg.getMessage(), msg.getType(), msg.getTimestamp());
+            db.chatDao().insertMessage(entity);
+        }).start();
     }
 
     private void simulateLocalModelResponse() {
@@ -146,8 +233,12 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         chatAdapter.notifyItemInserted(aiMessageIndex);
         recyclerChat.smoothScrollToPosition(aiMessageIndex);
 
+        // Load active model from preferences
+        SharedPreferences prefs = getSharedPreferences("KnowOfflinePrefs", MODE_PRIVATE);
+        String systemPrompt = prefs.getString("systemPrompt", "You are a helpful coding assistant");
+
         // The mock response text array we want to type out smoothly
-        final String fullResponseText = "This is a simulated token-streamed response from Know Offline. When you integrate MediaPipe or llama.cpp, you will receive individual characters or words sequentially. This architecture guarantees your UI remains completely smooth during heavy local CPU/GPU/NPU calculations.";
+        final String fullResponseText = "[Prompt: " + systemPrompt + "] This is a simulated token-streamed response from Know Offline. When you integrate MediaPipe or llama.cpp, you will receive individual characters or words sequentially. This architecture guarantees your UI remains completely smooth during heavy local CPU/GPU/NPU calculations.";
         final String[] words = fullResponseText.split(" ");
 
         // Use a recursive Handler postDelayed runnable to chunk out words
@@ -167,6 +258,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                     currentWordIndex++;
                     // Post next word in 120 milliseconds for a natural typing pace
                     streamingHandler.postDelayed(this, 120);
+                } else {
+                    saveMessageToDb(aiResponsePlaceholder);
                 }
             }
         }, 800); // 800ms initial "thinking latency" simulation

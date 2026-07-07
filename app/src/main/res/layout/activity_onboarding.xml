@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="24dp"
+    android:gravity="center_horizontal"
+    android:background="#131314">
+
+    <ImageView
+        android:layout_width="120dp"
+        android:layout_height="120dp"
+        android:layout_marginTop="32dp"
+        android:src="@mipmap/ic_launcher_round"
+        android:contentDescription="App Logo" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:text="Welcome to Know Offline"
+        android:textColor="#D1E4FF"
+        android:textSize="26sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="To get started, please select and download a local AI model. This requires Wi-Fi and may take a few minutes."
+        android:textColor="#C4C7C5"
+        android:textSize="16sp"
+        android:textAlignment="center" />
+
+    <RadioGroup
+        android:id="@+id/radioGroupModels"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="32dp"
+        android:orientation="vertical">
+
+        <RadioButton
+            android:id="@+id/radioGemma"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Google Gemma 2B (~1.5GB)"
+            android:textColor="#E3E3E3"
+            android:buttonTint="#4AF2A1"
+            android:padding="8dp" />
+
+        <RadioButton
+            android:id="@+id/radioLlama"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Meta Llama-3 8B (~4.2GB)"
+            android:textColor="#E3E3E3"
+            android:buttonTint="#4AF2A1"
+            android:padding="8dp" />
+            
+        <RadioButton
+            android:id="@+id/radioPhi"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Microsoft Phi-3 Mini (~1.8GB)"
+            android:textColor="#E3E3E3"
+            android:buttonTint="#4AF2A1"
+            android:padding="8dp" />
+    </RadioGroup>
+
+    <Button
+        android:id="@+id/btnDownloadModel"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:layout_marginTop="32dp"
+        android:text="Download Selected Model"
+        android:textColor="#131314"
+        android:backgroundTint="#A8C7FA"
+        android:textStyle="bold" />
+
+    <LinearLayout
+        android:id="@+id/layoutProgress"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:layout_marginTop="24dp"
+        android:visibility="gone">
+        
+        <TextView
+            android:id="@+id/txtProgressState"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Downloading Model: 0%"
+            android:textColor="#E3E3E3"
+            android:layout_marginBottom="8dp"/>
+            
+        <ProgressBar
+            android:id="@+id/progressBarModel"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="100"
+            android:progress="0"
+            android:progressTint="#4AF2A1"/>
+            
+    </LinearLayout>
+
+    <Button
+        android:id="@+id/btnStartChatting"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:layout_marginTop="24dp"
+        android:text="Start Chatting"
+        android:textColor="#131314"
+        android:backgroundTint="#4AF2A1"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
+</LinearLayout>

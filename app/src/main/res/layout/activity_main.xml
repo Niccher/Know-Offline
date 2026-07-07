@@ -48,6 +48,13 @@
                 android:textColor="#C4C7C5"
                 android:textSize="16sp"
                 android:textAlignment="center" />
+                
+            <Spinner
+                android:id="@+id/spinner_models"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:backgroundTint="#4AF2A1"/>
         </LinearLayout>
 
         <androidx.recyclerview.widget.RecyclerView
