@@ -10,9 +10,11 @@ public class ChatSession {
 
     public String title;
     public long createdAt;
+    public String modelUsed;
 
-    public ChatSession(String title, long createdAt) {
+    public ChatSession(String title, long createdAt, String modelUsed) {
         this.title = title;
         this.createdAt = createdAt;
+        this.modelUsed = modelUsed;
     }
 }

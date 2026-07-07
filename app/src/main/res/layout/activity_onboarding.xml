@@ -5,7 +5,7 @@
     android:orientation="vertical"
     android:padding="24dp"
     android:gravity="center_horizontal"
-    android:background="#131314">
+    android:background="@color/dark_bg">
 
     <ImageView
         android:layout_width="120dp"
@@ -19,16 +19,14 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="24dp"
         android:text="Welcome to Know Offline"
-        android:textColor="#D1E4FF"
-        android:textSize="26sp"
-        android:textStyle="bold" />
+        style="@style/AppTextViewHeader" />
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
         android:text="To get started, please select and download a local AI model. This requires Wi-Fi and may take a few minutes."
-        android:textColor="#C4C7C5"
+        android:textColor="@color/dark_text_secondary"
         android:textSize="16sp"
         android:textAlignment="center" />
 
@@ -43,27 +41,27 @@
             android:id="@+id/radioGemma"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Google Gemma 2B (~1.5GB)"
-            android:textColor="#E3E3E3"
-            android:buttonTint="#4AF2A1"
+            android:text="Google Gemma 2B IT (~1.4GB)"
+            android:textColor="@color/dark_text_primary"
+            android:buttonTint="@color/dark_accent"
             android:padding="8dp" />
 
         <RadioButton
-            android:id="@+id/radioLlama"
+            android:id="@+id/radioPhi2"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Meta Llama-3 8B (~4.2GB)"
-            android:textColor="#E3E3E3"
-            android:buttonTint="#4AF2A1"
+            android:text="Microsoft Phi-2 (~2.8GB)"
+            android:textColor="@color/dark_text_primary"
+            android:buttonTint="@color/dark_accent"
             android:padding="8dp" />
             
         <RadioButton
-            android:id="@+id/radioPhi"
+            android:id="@+id/radioFalcon"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Microsoft Phi-3 Mini (~1.8GB)"
-            android:textColor="#E3E3E3"
-            android:buttonTint="#4AF2A1"
+            android:text="TII Falcon 1B (~1.2GB)"
+            android:textColor="@color/dark_text_primary"
+            android:buttonTint="@color/dark_accent"
             android:padding="8dp" />
     </RadioGroup>
 
@@ -73,9 +71,9 @@
         android:layout_height="56dp"
         android:layout_marginTop="32dp"
         android:text="Download Selected Model"
-        android:textColor="#131314"
-        android:backgroundTint="#A8C7FA"
-        android:textStyle="bold" />
+        style="@style/AppButton"
+        android:backgroundTint="@color/dark_primary"
+        android:textColor="@color/dark_bg" />
 
     <LinearLayout
         android:id="@+id/layoutProgress"
@@ -90,7 +88,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Downloading Model: 0%"
-            android:textColor="#E3E3E3"
+            android:textColor="@color/dark_text_primary"
             android:layout_marginBottom="8dp"/>
             
         <ProgressBar
@@ -100,7 +98,7 @@
             android:layout_height="wrap_content"
             android:max="100"
             android:progress="0"
-            android:progressTint="#4AF2A1"/>
+            android:progressTint="@color/dark_accent"/>
             
     </LinearLayout>
 
@@ -110,9 +108,9 @@
         android:layout_height="56dp"
         android:layout_marginTop="24dp"
         android:text="Start Chatting"
-        android:textColor="#131314"
-        android:backgroundTint="#4AF2A1"
-        android:textStyle="bold"
+        style="@style/AppButton"
+        android:backgroundTint="@color/dark_accent"
+        android:textColor="@color/dark_bg"
         android:visibility="gone" />
 
 </LinearLayout>

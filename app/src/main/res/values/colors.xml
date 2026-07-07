@@ -7,4 +7,28 @@
     <color name="teal_700">#FF018786</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    
+    <!-- Dark Theme (Default) -->
+    <color name="dark_bg">#131314</color>
+    <color name="dark_surface">#1E1F22</color>
+    <color name="dark_primary">#A8C7FA</color>
+    <color name="dark_accent">#7C4DFF</color>
+    <color name="dark_text_primary">#E3E3E3</color>
+    <color name="dark_text_secondary">#8E918F</color>
+
+    <!-- Ocean Theme -->
+    <color name="ocean_bg">#001C30</color>
+    <color name="ocean_surface">#176B87</color>
+    <color name="ocean_primary">#64CCC5</color>
+    <color name="ocean_accent">#DAFFFB</color>
+    <color name="ocean_text_primary">#F8F9FA</color>
+    <color name="ocean_text_secondary">#B2EBF2</color>
+
+    <!-- AMOLED Theme -->
+    <color name="amoled_bg">#000000</color>
+    <color name="amoled_surface">#0F0F0F</color>
+    <color name="amoled_primary">#FF3B30</color>
+    <color name="amoled_accent">#FF9500</color>
+    <color name="amoled_text_primary">#FFFFFF</color>
+    <color name="amoled_text_secondary">#AAAAAA</color>
 </resources>

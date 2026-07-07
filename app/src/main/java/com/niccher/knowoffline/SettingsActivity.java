@@ -1,14 +1,34 @@
 package com.niccher.knowoffline;
 
+import android.content.Intent;
+import android.content.SharedPreferences;
 import android.os.Bundle;
+import android.view.LayoutInflater;
 import android.view.MenuItem;
+import android.view.View;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.Toolbar;
 
+import java.io.File;
+
 public class SettingsActivity extends AppCompatActivity {
+
+    private EditText editSystemPrompt;
+    private RadioGroup radioGroupTheme;
+    private LinearLayout containerSettingsModels;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        ThemeHelper.applyTheme(this);
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_settings);
 
@@ -19,29 +39,151 @@ public class SettingsActivity extends AppCompatActivity {
             getSupportActionBar().setTitle("Settings");
         }
 
-        android.widget.EditText editSystemPrompt = findViewById(R.id.edit_system_prompt);
-        android.widget.Button btnSavePrompt = findViewById(R.id.btn_save_prompt);
-        
-        android.content.SharedPreferences prefs = getSharedPreferences("KnowOfflinePrefs", MODE_PRIVATE);
-        String currentPrompt = prefs.getString("systemPrompt", "");
-        editSystemPrompt.setText(currentPrompt);
-        
-        btnSavePrompt.setOnClickListener(new android.view.View.OnClickListener() {
-            @Override
-            public void onClick(android.view.View v) {
-                String promptText = editSystemPrompt.getText().toString().trim();
-                prefs.edit().putString("systemPrompt", promptText).apply();
-                android.widget.Toast.makeText(SettingsActivity.this, "System prompt saved!", android.widget.Toast.LENGTH_SHORT).show();
-            }
+        editSystemPrompt       = findViewById(R.id.edit_system_prompt);
+        radioGroupTheme        = findViewById(R.id.radio_group_theme);
+        containerSettingsModels= findViewById(R.id.container_settings_models);
+
+        SharedPreferences prefs = getSharedPreferences("KnowOfflinePrefs", MODE_PRIVATE);
+
+        // ── Restore system prompt ──
+        editSystemPrompt.setText(prefs.getString("systemPrompt", "You are a helpful assistant."));
+
+        // ── Restore selected theme ──
+        String currentTheme = prefs.getString("appTheme", "Dark");
+        switch (currentTheme) {
+            case "Ocean":  ((RadioButton) findViewById(R.id.radio_theme_ocean)) .setChecked(true); break;
+            case "AMOLED": ((RadioButton) findViewById(R.id.radio_theme_amoled)).setChecked(true); break;
+            default:       ((RadioButton) findViewById(R.id.radio_theme_dark))  .setChecked(true); break;
+        }
+
+        // ── Save system prompt ──
+        findViewById(R.id.btn_save_prompt).setOnClickListener(v -> {
+            prefs.edit().putString("systemPrompt", editSystemPrompt.getText().toString()).apply();
+            Toast.makeText(this, "System prompt saved!", Toast.LENGTH_SHORT).show();
         });
+
+        // ── Apply theme ──
+        findViewById(R.id.btn_apply_theme).setOnClickListener(v -> {
+            int checkedId = radioGroupTheme.getCheckedRadioButtonId();
+            String theme;
+            if (checkedId == R.id.radio_theme_ocean)       theme = "Ocean";
+            else if (checkedId == R.id.radio_theme_amoled) theme = "AMOLED";
+            else                                            theme = "Dark";
+
+            prefs.edit().putString("appTheme", theme).apply();
+            Toast.makeText(this, "Theme applied — restarting…", Toast.LENGTH_SHORT).show();
+
+            // Restart whole task stack to apply theme everywhere
+            Intent i = new Intent(this, MainActivity.class);
+            i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK | Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        });
+
+        // ── Downloaded models list ──
+        populateDownloadedModels(prefs);
+    }
+
+    private void populateDownloadedModels(SharedPreferences prefs) {
+        containerSettingsModels.removeAllViews();
+        String activeModel = prefs.getString("activeModel", null);
+        ModelInfo[] all = ModelInfo.all();
+        boolean anyFound = false;
+
+        for (ModelInfo model : all) {
+            File f = new File(getFilesDir(), model.fileName);
+            if (!f.exists() || f.length() == 0) continue;
+            anyFound = true;
+
+            View card = LayoutInflater.from(this).inflate(
+                    android.R.layout.simple_list_item_1, containerSettingsModels, false);
+
+            // Build a card manually
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setBackground(getDrawable(android.R.color.transparent));
+            row.setPadding(16, 16, 16, 16);
+
+            // Model info
+            LinearLayout info = new LinearLayout(this);
+            info.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout.LayoutParams infoParams = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            info.setLayoutParams(infoParams);
+
+            TextView txtName = new TextView(this);
+            txtName.setText(model.displayName);
+            txtName.setTextColor(getColor(R.color.dark_text_primary));
+            txtName.setTextSize(15);
+            txtName.setTypeface(null, android.graphics.Typeface.BOLD);
+
+            TextView txtMeta = new TextView(this);
+            String badge = model.displayName.equals(activeModel) ? " · Active" : "";
+            txtMeta.setText(model.sizeLabel + badge);
+            txtMeta.setTextColor(getColor(R.color.dark_text_secondary));
+            txtMeta.setTextSize(13);
+
+            info.addView(txtName);
+            info.addView(txtMeta);
+
+            // Delete button
+            Button btnDelete = new Button(this);
+            btnDelete.setText("Delete");
+            btnDelete.setTextColor(getColor(android.R.color.white));
+            btnDelete.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFFB00020));
+            btnDelete.setAllCaps(false);
+
+            btnDelete.setOnClickListener(v -> {
+                new AlertDialog.Builder(this)
+                        .setTitle("Delete " + model.displayName + "?")
+                        .setMessage("This will free up " + model.sizeLabel + " of storage. You can re-download it anytime.")
+                        .setPositiveButton("Delete", (d, w) -> {
+                            if (f.delete()) {
+                                // Clear prefs if this was the active model
+                                if (model.displayName.equals(prefs.getString("activeModel", null))) {
+                                    prefs.edit()
+                                            .remove("activeModel")
+                                            .remove("modelFilePath")
+                                            .putBoolean("isModelDownloaded", false)
+                                            .apply();
+                                }
+                                Toast.makeText(this, model.displayName + " deleted.", Toast.LENGTH_SHORT).show();
+                                populateDownloadedModels(prefs);
+                            } else {
+                                Toast.makeText(this, "Delete failed.", Toast.LENGTH_SHORT).show();
+                            }
+                        })
+                        .setNegativeButton("Cancel", null)
+                        .show();
+            });
+
+            row.addView(info);
+            row.addView(btnDelete);
+
+            // Wrap in a card-like surface
+            LinearLayout surface = new LinearLayout(this);
+            surface.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout.LayoutParams surfaceParams = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            surfaceParams.setMargins(0, 0, 0, 8);
+            surface.setLayoutParams(surfaceParams);
+            surface.setBackgroundColor(getColor(R.color.dark_surface));
+            surface.addView(row);
+
+            containerSettingsModels.addView(surface);
+        }
+
+        if (!anyFound) {
+            TextView empty = new TextView(this);
+            empty.setText("No models downloaded yet.\nOpen the side menu (☰) to download one.");
+            empty.setTextColor(getColor(R.color.dark_text_secondary));
+            empty.setTextSize(14);
+            empty.setPadding(16, 16, 16, 16);
+            containerSettingsModels.addView(empty);
+        }
     }
 
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
-        if (item.getItemId() == android.R.id.home) {
-            finish();
-            return true;
-        }
+        if (item.getItemId() == android.R.id.home) { finish(); return true; }
         return super.onOptionsItemSelected(item);
     }
 }

@@ -1,16 +1,64 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <style name="Theme.KnowOffline" parent="Theme.AppCompat.Light.NoActionBar">
-        <item name="colorPrimary">#1A73E8</item>
-        <item name="android:windowBackground">#F8F9FA</item>
-        <item name="android:statusBarColor">#F8F9FA</item>
-        <item name="android:windowLightStatusBar"
-            tools:targetApi="m">true
-        </item>
+    <style name="Theme.KnowOffline.Base" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="android:windowLightStatusBar" tools:targetApi="m">false</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="o">false</item>
+        
+        <!-- Map our custom attrs to standard Android attrs -->
+        <item name="android:windowBackground">?attr/appColorBackground</item>
+        <item name="android:statusBarColor">?attr/appColorBackground</item>
+        <item name="android:navigationBarColor">?attr/appColorBackground</item>
+        <item name="android:textColorPrimary">?attr/appTextColorPrimary</item>
+        <item name="android:textColorSecondary">?attr/appTextColorSecondary</item>
+        <item name="colorPrimary">?attr/appColorPrimary</item>
+        <item name="colorAccent">?attr/appColorAccent</item>
+    </style>
 
-        <item name="android:navigationBarColor">#F8F9FA</item>
-        <item name="android:windowLightNavigationBar"
-            tools:targetApi="o">true
-        </item>
+    <style name="Theme.KnowOffline.Dark" parent="Theme.KnowOffline.Base">
+        <item name="appColorBackground">@color/dark_bg</item>
+        <item name="appColorSurface">@color/dark_surface</item>
+        <item name="appColorPrimary">@color/dark_primary</item>
+        <item name="appColorAccent">@color/dark_accent</item>
+        <item name="appTextColorPrimary">@color/dark_text_primary</item>
+        <item name="appTextColorSecondary">@color/dark_text_secondary</item>
+    </style>
+
+    <style name="Theme.KnowOffline.Ocean" parent="Theme.KnowOffline.Base">
+        <item name="appColorBackground">@color/ocean_bg</item>
+        <item name="appColorSurface">@color/ocean_surface</item>
+        <item name="appColorPrimary">@color/ocean_primary</item>
+        <item name="appColorAccent">@color/ocean_accent</item>
+        <item name="appTextColorPrimary">@color/ocean_text_primary</item>
+        <item name="appTextColorSecondary">@color/ocean_text_secondary</item>
+    </style>
+
+    <style name="Theme.KnowOffline.AMOLED" parent="Theme.KnowOffline.Base">
+        <item name="appColorBackground">@color/amoled_bg</item>
+        <item name="appColorSurface">@color/amoled_surface</item>
+        <item name="appColorPrimary">@color/amoled_primary</item>
+        <item name="appColorAccent">@color/amoled_accent</item>
+        <item name="appTextColorPrimary">@color/amoled_text_primary</item>
+        <item name="appTextColorSecondary">@color/amoled_text_secondary</item>
+    </style>
+
+    <!-- Global Widget Styles -->
+    <style name="AppButton" parent="Widget.AppCompat.Button">
+        <item name="android:textColor">?attr/appColorBackground</item>
+        <item name="android:backgroundTint">?attr/appColorPrimary</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:layout_marginTop">16dp</item>
+    </style>
+
+    <style name="AppEditText" parent="Widget.AppCompat.EditText">
+        <item name="android:textColor">?attr/appTextColorPrimary</item>
+        <item name="android:textColorHint">?attr/appTextColorSecondary</item>
+        <item name="android:backgroundTint">?attr/appColorPrimary</item>
+    </style>
+    
+    <style name="AppTextViewHeader" parent="Widget.AppCompat.TextView">
+        <item name="android:textColor">?attr/appColorPrimary</item>
+        <item name="android:textSize">26sp</item>
+        <item name="android:textStyle">bold</item>
     </style>
 </resources>

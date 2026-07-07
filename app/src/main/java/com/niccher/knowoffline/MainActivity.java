@@ -1,17 +1,20 @@
 package com.niccher.knowoffline;
 
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.view.MenuItem;
+import android.view.LayoutInflater;
 import android.view.View;
+import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
 import android.widget.Toast;
 
-import androidx.annotation.NonNull;
 import androidx.appcompat.app.ActionBarDrawerToggle;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.Toolbar;
@@ -20,18 +23,16 @@ import androidx.drawerlayout.widget.DrawerLayout;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.google.android.material.navigation.NavigationView;
 import com.niccher.knowoffline.adapters.ChatAdapter;
 import com.niccher.knowoffline.db.AppDatabase;
-import com.niccher.knowoffline.db.ChatSession;
 import com.niccher.knowoffline.db.ChatMessageEntity;
-import android.content.SharedPreferences;
-import android.view.Menu;
+import com.niccher.knowoffline.db.ChatSession;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
-public class MainActivity extends AppCompatActivity implements NavigationView.OnNavigationItemSelectedListener {
+public class MainActivity extends AppCompatActivity {
 
     private AppDatabase db;
     private long currentSessionId = -1;
@@ -41,6 +42,11 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     private RecyclerView recyclerChat;
     private EditText inputMessage;
     private ImageButton btnSend;
+    private TextView txtWelcomeModel;
+
+    private LinearLayout containerDownloaded;
+    private LinearLayout containerAvailable;
+    private TextView txtNoModels;
 
     private ChatAdapter chatAdapter;
     private List<ChatMessage> messageList;
@@ -48,114 +54,202 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        ThemeHelper.applyTheme(this);
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
-        // Setup Toolbar
+        // Toolbar
         Toolbar toolbar = findViewById(R.id.toolbar);
         setSupportActionBar(toolbar);
         if (getSupportActionBar() != null) {
             getSupportActionBar().setTitle("Know Offline");
         }
 
-        // Setup DrawerLayout & NavigationView
+        // DrawerLayout
         drawerLayout = findViewById(R.id.drawer_layout);
-        NavigationView navigationView = findViewById(R.id.nav_view);
-        navigationView.setNavigationItemSelectedListener(this);
-
-        ActionBarDrawerToggle toggle = new ActionBarDrawerToggle(this, drawerLayout, toolbar,
-                R.string.nav_open, R.string.nav_close);
+        ActionBarDrawerToggle toggle = new ActionBarDrawerToggle(
+                this, drawerLayout, toolbar, R.string.nav_open, R.string.nav_close);
         drawerLayout.addDrawerListener(toggle);
         toggle.syncState();
-        
-        db = AppDatabase.getDatabase(this);
-        loadSessionsIntoDrawer();
 
-        // Initialize Android Views
-        layoutWelcome = findViewById(R.id.layout_welcome);
-        recyclerChat = findViewById(R.id.recycler_chat);
-        inputMessage = findViewById(R.id.input_message);
-        btnSend = findViewById(R.id.btn_send);
-        android.widget.Spinner spinnerModels = findViewById(R.id.spinner_models);
+        // Drawer containers
+        containerDownloaded = findViewById(R.id.container_downloaded_models);
+        containerAvailable  = findViewById(R.id.container_available_models);
+        txtNoModels         = findViewById(R.id.txt_no_models);
 
-        // Setup Spinner
-        List<String> availableModels = new ArrayList<>();
-        availableModels.add("Google Gemma 2B");
-        availableModels.add("Meta Llama-3 8B");
-        availableModels.add("Microsoft Phi-3 Mini");
-        
-        android.widget.ArrayAdapter<String> spinnerAdapter = new android.widget.ArrayAdapter<>(this, android.R.layout.simple_spinner_item, availableModels);
-        spinnerAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        spinnerModels.setAdapter(spinnerAdapter);
+        // Drawer footer actions
+        findViewById(R.id.btn_nav_new_chat).setOnClickListener(v -> startNewChat());
+        findViewById(R.id.btn_nav_settings).setOnClickListener(v -> {
+            startActivity(new Intent(this, SettingsActivity.class));
+            drawerLayout.closeDrawer(GravityCompat.START);
+        });
 
-        // Load active model from preferences
-        android.content.SharedPreferences prefs = getSharedPreferences("KnowOfflinePrefs", MODE_PRIVATE);
-        String activeModel = prefs.getString("activeModel", "Google Gemma 2B");
-        int spinnerPosition = spinnerAdapter.getPosition(activeModel);
-        if (spinnerPosition >= 0) {
-            spinnerModels.setSelection(spinnerPosition);
-        }
+        // History button in toolbar
+        ImageButton btnHistory = findViewById(R.id.btn_toolbar_history);
+        btnHistory.setOnClickListener(v -> {
+            ChatHistoryBottomSheet sheet = new ChatHistoryBottomSheet();
+            sheet.setOnSessionSelectedListener(session -> loadSession(session.id));
+            sheet.show(getSupportFragmentManager(), "chat_history");
+        });
 
-        // Setup RecyclerView config
+        // Views
+        layoutWelcome   = findViewById(R.id.layout_welcome);
+        recyclerChat    = findViewById(R.id.recycler_chat);
+        inputMessage    = findViewById(R.id.input_message);
+        btnSend         = findViewById(R.id.btn_send);
+        txtWelcomeModel = findViewById(R.id.txt_welcome_model);
+
+        // Chat RecyclerView
         messageList = new ArrayList<>();
         chatAdapter = new ChatAdapter(messageList);
-
-        LinearLayoutManager layoutManager = new LinearLayoutManager(this);
-        layoutManager.setStackFromEnd(true);
-
-        recyclerChat.setLayoutManager(layoutManager);
+        LinearLayoutManager llm = new LinearLayoutManager(this);
+        llm.setStackFromEnd(true);
+        recyclerChat.setLayoutManager(llm);
         recyclerChat.setAdapter(chatAdapter);
 
-        // Listen for user input execution
-        btnSend.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                String userText = inputMessage.getText().toString().trim();
-                if (!userText.isEmpty()) {
-                    sendMessage(userText);
-                }
-            }
+        btnSend.setOnClickListener(v -> {
+            String text = inputMessage.getText().toString().trim();
+            if (!text.isEmpty()) sendMessage(text);
         });
-    }
 
-    @Override
-    public boolean onNavigationItemSelected(@NonNull MenuItem item) {
-        int id = item.getItemId();
+        // Database
+        db = AppDatabase.getDatabase(this);
 
-        if (id == R.id.nav_new_chat) {
-            currentSessionId = -1;
-            messageList.clear();
-            chatAdapter.notifyDataSetChanged();
-            recyclerChat.setVisibility(View.GONE);
-            layoutWelcome.setVisibility(View.VISIBLE);
-        } else if (item.getGroupId() == 100) {
-            loadSession(id);
-        } else if (id == R.id.nav_settings) {
-            startActivity(new Intent(this, SettingsActivity.class));
-        } else if (id == R.id.nav_theme) {
-            startActivity(new Intent(this, SettingsActivity.class));
-            Toast.makeText(this, "Theme settings available in Settings", Toast.LENGTH_SHORT).show();
-        } else if (id == R.id.nav_about) {
-            startActivity(new Intent(this, AboutActivity.class));
+        // Load model
+        SharedPreferences prefs = getSharedPreferences("KnowOfflinePrefs", MODE_PRIVATE);
+        String modelFilePath = prefs.getString("modelFilePath", "");
+        String activeModel   = prefs.getString("activeModel", null);
+
+        txtWelcomeModel.setText(activeModel != null
+                ? "⚙  Active: " + activeModel
+                : "⚙  No model selected — open ☰ to download one");
+
+        if (!modelFilePath.isEmpty()) {
+            try {
+                LLMInferenceManager.getInstance().initialize(this, modelFilePath);
+            } catch (Exception e) {
+                Toast.makeText(this, "Failed to load model: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            }
         }
 
-        drawerLayout.closeDrawer(GravityCompat.START);
-        return true;
+        populateModelDrawer();
     }
 
-    private void loadSessionsIntoDrawer() {
-        new Thread(() -> {
-            List<ChatSession> sessions = db.chatDao().getAllSessions();
-            runOnUiThread(() -> {
-                NavigationView navigationView = findViewById(R.id.nav_view);
-                Menu menu = navigationView.getMenu();
-                menu.removeGroup(100);
-                for (ChatSession session : sessions) {
-                    MenuItem item = menu.add(100, (int) session.id, Menu.NONE, session.title);
-                    item.setIcon(android.R.drawable.ic_menu_recent_history);
+    // ────────────────────── Drawer: populate model sections ──────────────────────
+
+    private void populateModelDrawer() {
+        containerDownloaded.removeAllViews();
+        containerAvailable.removeAllViews();
+
+        SharedPreferences prefs = getSharedPreferences("KnowOfflinePrefs", MODE_PRIVATE);
+        String activeModel = prefs.getString("activeModel", null);
+
+        ModelInfo[] all = ModelInfo.all();
+        boolean anyDownloaded = false;
+
+        for (ModelInfo model : all) {
+            File f = new File(getFilesDir(), model.fileName);
+            if (f.exists() && f.length() > 0) {
+                anyDownloaded = true;
+                addDownloadedModelCard(model, activeModel);
+            } else {
+                addAvailableModelCard(model);
+            }
+        }
+
+        txtNoModels.setVisibility(anyDownloaded ? View.GONE : View.VISIBLE);
+    }
+
+    private void addDownloadedModelCard(ModelInfo model, String activeModel) {
+        View card = LayoutInflater.from(this).inflate(R.layout.item_model_downloaded, containerDownloaded, false);
+
+        TextView txtName   = card.findViewById(R.id.txt_model_name);
+        TextView txtSize   = card.findViewById(R.id.txt_model_size);
+        TextView txtBadge  = card.findViewById(R.id.txt_active_badge);
+        Button   btnUse    = card.findViewById(R.id.btn_use_model);
+
+        txtName.setText(model.displayName);
+        txtSize.setText(model.sizeLabel);
+
+        boolean isActive = model.displayName.equals(activeModel);
+        txtBadge.setVisibility(isActive ? View.VISIBLE : View.GONE);
+        btnUse.setEnabled(!isActive);
+        btnUse.setText(isActive ? "Currently Active" : "Use This Model");
+
+        btnUse.setOnClickListener(v -> switchToModel(model));
+        containerDownloaded.addView(card);
+    }
+
+    private void addAvailableModelCard(ModelInfo model) {
+        View card = LayoutInflater.from(this).inflate(R.layout.item_model_available, containerAvailable, false);
+
+        TextView   txtName     = card.findViewById(R.id.txt_available_name);
+        TextView   txtSize     = card.findViewById(R.id.txt_available_size);
+        Button     btnDownload = card.findViewById(R.id.btn_download_model);
+        LinearLayout layoutProg= card.findViewById(R.id.layout_download_progress);
+        TextView   txtProg     = card.findViewById(R.id.txt_download_progress);
+        ProgressBar progressBar= card.findViewById(R.id.progress_download);
+
+        txtName.setText(model.displayName);
+        txtSize.setText(model.sizeLabel);
+
+        btnDownload.setOnClickListener(v -> {
+            btnDownload.setEnabled(false);
+            layoutProg.setVisibility(View.VISIBLE);
+
+            File dest = new File(getFilesDir(), model.fileName);
+            ModelDownloadManager.downloadModel(model.downloadUrl, dest, new ModelDownloadManager.DownloadListener() {
+                @Override public void onProgress(int pct) {
+                    progressBar.setProgress(pct);
+                    txtProg.setText("Downloading... " + pct + "%");
+                }
+                @Override public void onComplete(File file) {
+                    txtProg.setText("Done! ✓");
+                    // Auto-switch to newly downloaded model
+                    switchToModel(model);
+                    // Refresh drawer
+                    populateModelDrawer();
+                }
+                @Override public void onError(Exception e) {
+                    txtProg.setText("Failed: " + e.getMessage());
+                    btnDownload.setEnabled(true);
                 }
             });
-        }).start();
+        });
+
+        containerAvailable.addView(card);
+    }
+
+    private void switchToModel(ModelInfo model) {
+        File f = new File(getFilesDir(), model.fileName);
+        SharedPreferences.Editor ed = getSharedPreferences("KnowOfflinePrefs", MODE_PRIVATE).edit();
+        ed.putString("activeModel",   model.displayName);
+        ed.putString("modelFilePath", f.getAbsolutePath());
+        ed.putBoolean("isModelDownloaded", true);
+        ed.apply();
+
+        txtWelcomeModel.setText("⚙  Active: " + model.displayName);
+
+        try {
+            LLMInferenceManager.getInstance().initialize(this, f.getAbsolutePath());
+        } catch (Exception e) {
+            Toast.makeText(this, "Load error: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+
+        Toast.makeText(this, "Switched to " + model.displayName, Toast.LENGTH_SHORT).show();
+        populateModelDrawer();   // refresh badges
+        drawerLayout.closeDrawer(GravityCompat.START);
+    }
+
+    // ────────────────────── Chat session management ──────────────────────
+
+    private void startNewChat() {
+        currentSessionId = -1;
+        messageList.clear();
+        chatAdapter.notifyDataSetChanged();
+        recyclerChat.setVisibility(View.GONE);
+        layoutWelcome.setVisibility(View.VISIBLE);
+        drawerLayout.closeDrawer(GravityCompat.START);
     }
 
     private void loadSession(long sessionId) {
@@ -168,7 +262,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                     messageList.add(new ChatMessage(m.text, m.type, m.timestamp));
                 }
                 chatAdapter.notifyDataSetChanged();
-                
                 if (messageList.isEmpty()) {
                     layoutWelcome.setVisibility(View.VISIBLE);
                     recyclerChat.setVisibility(View.GONE);
@@ -190,85 +283,81 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         }
     }
 
+    // ────────────────────── Messaging ──────────────────────
+
     private void sendMessage(String userText) {
-        // Switch UI states if this is the first message typed
         if (layoutWelcome.getVisibility() == View.VISIBLE) {
             layoutWelcome.setVisibility(View.GONE);
             recyclerChat.setVisibility(View.VISIBLE);
         }
 
-        // Add user message to UI update block
         ChatMessage userMessage = new ChatMessage(userText, ChatMessage.TYPE_USER);
         messageList.add(userMessage);
         chatAdapter.notifyItemInserted(messageList.size() - 1);
         recyclerChat.smoothScrollToPosition(messageList.size() - 1);
-
-        // Clear input field box immediately
         inputMessage.setText("");
-        
         saveMessageToDb(userMessage);
-
-        // Simulate local LLM model thinking delay and streaming response
-        simulateLocalModelResponse();
+        generateLocalModelResponse(userText);
     }
-    
+
     private void saveMessageToDb(ChatMessage msg) {
         new Thread(() -> {
             if (currentSessionId == -1) {
-                String title = msg.getMessage().length() > 20 ? msg.getMessage().substring(0, 20) + "..." : msg.getMessage();
-                ChatSession newSession = new ChatSession(title, System.currentTimeMillis());
-                currentSessionId = db.chatDao().insertSession(newSession);
-                runOnUiThread(this::loadSessionsIntoDrawer);
+                String title = msg.getMessage().length() > 30
+                        ? msg.getMessage().substring(0, 30) + "…"
+                        : msg.getMessage();
+                SharedPreferences prefs = getSharedPreferences("KnowOfflinePrefs", MODE_PRIVATE);
+                String activeModel = prefs.getString("activeModel", "Unknown Model");
+                ChatSession session = new ChatSession(title, System.currentTimeMillis(), activeModel);
+                currentSessionId = db.chatDao().insertSession(session);
             }
-            ChatMessageEntity entity = new ChatMessageEntity(currentSessionId, msg.getMessage(), msg.getType(), msg.getTimestamp());
+            ChatMessageEntity entity = new ChatMessageEntity(
+                    currentSessionId, msg.getMessage(), msg.getType(), msg.getTimestamp());
             db.chatDao().insertMessage(entity);
         }).start();
     }
 
-    private void simulateLocalModelResponse() {
-        // Create an empty AI chat bubble object that we will update word by word
-        final ChatMessage aiResponsePlaceholder = new ChatMessage("Thinking...", ChatMessage.TYPE_AI);
-        messageList.add(aiResponsePlaceholder);
-        final int aiMessageIndex = messageList.size() - 1;
-        chatAdapter.notifyItemInserted(aiMessageIndex);
-        recyclerChat.smoothScrollToPosition(aiMessageIndex);
+    private void generateLocalModelResponse(String userPrompt) {
+        final ChatMessage aiMsg = new ChatMessage("Thinking…", ChatMessage.TYPE_AI);
+        messageList.add(aiMsg);
+        final int idx = messageList.size() - 1;
+        chatAdapter.notifyItemInserted(idx);
+        recyclerChat.smoothScrollToPosition(idx);
 
-        // Load active model from preferences
         SharedPreferences prefs = getSharedPreferences("KnowOfflinePrefs", MODE_PRIVATE);
-        String systemPrompt = prefs.getString("systemPrompt", "You are a helpful coding assistant");
+        String systemPrompt = prefs.getString("systemPrompt", "You are a helpful assistant.");
+        String fullPrompt = systemPrompt + "\nUser: " + userPrompt + "\nAssistant:";
 
-        // The mock response text array we want to type out smoothly
-        final String fullResponseText = "[Prompt: " + systemPrompt + "] This is a simulated token-streamed response from Know Offline. When you integrate MediaPipe or llama.cpp, you will receive individual characters or words sequentially. This architecture guarantees your UI remains completely smooth during heavy local CPU/GPU/NPU calculations.";
-        final String[] words = fullResponseText.split(" ");
-
-        // Use a recursive Handler postDelayed runnable to chunk out words
-        streamingHandler.postDelayed(new Runnable() {
-            int currentWordIndex = 0;
-            StringBuilder currentTextString = new StringBuilder();
+        LLMInferenceManager.getInstance().generateAsync(fullPrompt, new LLMInferenceManager.GenerateListener() {
+            final StringBuilder sb = new StringBuilder();
 
             @Override
-            public void run() {
-                if (currentWordIndex < words.length) {
-                    currentTextString.append(words[currentWordIndex]).append(" ");
-
-                    // Update our existing object text values without re-adding lines
-                    aiResponsePlaceholder.setMessage(currentTextString.toString().trim());
-                    chatAdapter.notifyItemChanged(aiMessageIndex);
-
-                    currentWordIndex++;
-                    // Post next word in 120 milliseconds for a natural typing pace
-                    streamingHandler.postDelayed(this, 120);
-                } else {
-                    saveMessageToDb(aiResponsePlaceholder);
-                }
+            public void onPartialResult(String text, boolean done) {
+                runOnUiThread(() -> {
+                    if (text != null) {
+                        sb.append(text);
+                        aiMsg.setMessage(sb.toString().trim());
+                        chatAdapter.notifyItemChanged(idx);
+                        recyclerChat.smoothScrollToPosition(idx);
+                    }
+                    if (done) saveMessageToDb(aiMsg);
+                });
             }
-        }, 800); // 800ms initial "thinking latency" simulation
+
+            @Override
+            public void onError(Exception e) {
+                runOnUiThread(() -> {
+                    aiMsg.setMessage("Error: " + e.getMessage());
+                    chatAdapter.notifyItemChanged(idx);
+                    saveMessageToDb(aiMsg);
+                });
+            }
+        });
     }
 
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        // Prevent memory leaks if the activity is destroyed mid-stream execution
         streamingHandler.removeCallbacksAndMessages(null);
     }
 }

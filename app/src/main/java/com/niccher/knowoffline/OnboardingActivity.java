@@ -15,6 +15,8 @@ import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 
+import java.io.File;
+
 public class OnboardingActivity extends AppCompatActivity {
 
     private RadioGroup radioGroupModels;
@@ -29,6 +31,7 @@ public class OnboardingActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        ThemeHelper.applyTheme(this);
         super.onCreate(savedInstanceState);
 
         // Check if user has already completed onboarding
@@ -56,7 +59,7 @@ public class OnboardingActivity extends AppCompatActivity {
                     return;
                 }
 
-                // Start simulated download
+                // Start real download
                 btnDownloadModel.setEnabled(false);
                 radioGroupModels.setEnabled(false);
                 for(int i = 0; i < radioGroupModels.getChildCount(); i++){
@@ -64,7 +67,60 @@ public class OnboardingActivity extends AppCompatActivity {
                 }
                 
                 layoutProgress.setVisibility(View.VISIBLE);
-                simulateDownload();
+                
+                String url = "";
+                String modelFileName = "";
+                int selectedId = radioGroupModels.getCheckedRadioButtonId();
+                if (selectedId == R.id.radioGemma) {
+                    url = "https://storage.googleapis.com/mediapipe-models/llm_inference/gemma_2b_it/cpu/1/gemma_2b_it_cpu_int8.bin";
+                    modelFileName = "gemma_2b_it_cpu_int8.bin";
+                } else if (selectedId == R.id.radioPhi2) {
+                    url = "https://storage.googleapis.com/mediapipe-models/llm_inference/phi_2/cpu/1/phi_2_cpu_int8.bin";
+                    modelFileName = "phi_2_cpu_int8.bin";
+                } else if (selectedId == R.id.radioFalcon) {
+                    url = "https://storage.googleapis.com/mediapipe-models/llm_inference/falcon_1b/cpu/1/falcon_1b_cpu_int8.bin";
+                    modelFileName = "falcon_1b_cpu_int8.bin";
+                }
+
+                File destFile = new File(getFilesDir(), modelFileName);
+                if (destFile.exists() && destFile.length() > 0) {
+                    txtProgressState.setText("Model already downloaded!");
+                    progressBarModel.setProgress(100);
+                    btnStartChatting.setVisibility(View.VISIBLE);
+                    
+                    SharedPreferences.Editor editor = getSharedPreferences("KnowOfflinePrefs", MODE_PRIVATE).edit();
+                    editor.putString("modelFilePath", destFile.getAbsolutePath());
+                    editor.apply();
+                    return;
+                }
+
+                ModelDownloadManager.downloadModel(url, destFile, new ModelDownloadManager.DownloadListener() {
+                    @Override
+                    public void onProgress(int percentage) {
+                        progressBarModel.setProgress(percentage);
+                        txtProgressState.setText("Downloading Model: " + percentage + "%");
+                    }
+
+                    @Override
+                    public void onComplete(File file) {
+                        txtProgressState.setText("Download Complete!");
+                        btnStartChatting.setVisibility(View.VISIBLE);
+                        
+                        SharedPreferences.Editor editor = getSharedPreferences("KnowOfflinePrefs", MODE_PRIVATE).edit();
+                        editor.putString("modelFilePath", file.getAbsolutePath());
+                        editor.apply();
+                    }
+
+                    @Override
+                    public void onError(Exception e) {
+                        txtProgressState.setText("Download Failed: " + e.getMessage());
+                        btnDownloadModel.setEnabled(true);
+                        radioGroupModels.setEnabled(true);
+                        for(int i = 0; i < radioGroupModels.getChildCount(); i++){
+                            radioGroupModels.getChildAt(i).setEnabled(true);
+                        }
+                    }
+                });
             }
         });
 
@@ -78,11 +134,11 @@ public class OnboardingActivity extends AppCompatActivity {
                 // Save the selected model name
                 int selectedId = radioGroupModels.getCheckedRadioButtonId();
                 if (selectedId == R.id.radioGemma) {
-                    editor.putString("activeModel", "Google Gemma 2B");
-                } else if (selectedId == R.id.radioLlama) {
-                    editor.putString("activeModel", "Meta Llama-3 8B");
-                } else if (selectedId == R.id.radioPhi) {
-                    editor.putString("activeModel", "Microsoft Phi-3 Mini");
+                    editor.putString("activeModel", "Google Gemma 2B IT");
+                } else if (selectedId == R.id.radioPhi2) {
+                    editor.putString("activeModel", "Microsoft Phi-2");
+                } else if (selectedId == R.id.radioFalcon) {
+                    editor.putString("activeModel", "TII Falcon 1B");
                 }
                 editor.apply();
 
@@ -95,40 +151,5 @@ public class OnboardingActivity extends AppCompatActivity {
         Intent intent = new Intent(this, MainActivity.class);
         startActivity(intent);
         finish();
-    }
-
-    private void simulateDownload() {
-        progressStatus = 0;
-        progressBarModel.setProgress(0);
-
-        new Thread(new Runnable() {
-            public void run() {
-                while (progressStatus < 100) {
-                    progressStatus += 2;
-                    
-                    // Update the progress bar and display the current value
-                    downloadHandler.post(new Runnable() {
-                        public void run() {
-                            progressBarModel.setProgress(progressStatus);
-                            txtProgressState.setText("Downloading Model: " + progressStatus + "%");
-                        }
-                    });
-                    
-                    try {
-                        // Sleep for 50 milliseconds to simulate delay
-                        Thread.sleep(50);
-                    } catch (InterruptedException e) {
-                        e.printStackTrace();
-                    }
-                }
-                
-                downloadHandler.post(new Runnable() {
-                    public void run() {
-                        txtProgressState.setText("Download Complete!");
-                        btnStartChatting.setVisibility(View.VISIBLE);
-                    }
-                });
-            }
-        }).start();
     }
 }
