@@ -1,6 +1,13 @@
 package com.niccher.knowoffline;
 
+import android.Manifest;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -15,10 +22,11 @@ import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.Toolbar;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
+import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 
 import java.io.File;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 public class ModelsActivity extends AppCompatActivity {
 
@@ -26,19 +34,83 @@ public class ModelsActivity extends AppCompatActivity {
     private LinearLayout containerAvailable;
     private TextView txtNoModels;
 
-    private HfModelResolver.DownloadTask activeDownloadTask;
-    private String downloadingModelRepoId;
+    // Download state (synced from DownloadService via broadcasts)
+    private String downloadingModelRepoId = null;
     private int lastProgressPct = 0;
     private String lastProgressText = "";
 
-    private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+
+    // ─────────────────────── Broadcast receiver ────────────────────────
+
+    private final BroadcastReceiver downloadReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context ctx, Intent intent) {
+            String action = intent.getAction();
+            if (action == null) return;
+
+            switch (action) {
+                case DownloadService.ACTION_PROGRESS: {
+                    int pct = intent.getIntExtra(DownloadService.EXTRA_PCT, 0);
+                    String text = intent.getStringExtra(DownloadService.EXTRA_TEXT);
+                    lastProgressPct = pct;
+                    lastProgressText = text != null ? text : "";
+                    updateDownloadingCardProgress(downloadingModelRepoId, pct, lastProgressText);
+                    break;
+                }
+                case DownloadService.ACTION_COMPLETE: {
+                    String path = intent.getStringExtra(DownloadService.EXTRA_FILE_PATH);
+                    String repoId = intent.getStringExtra(DownloadService.EXTRA_REPO_ID);
+                    downloadingModelRepoId = null;
+                    lastProgressPct = 0;
+                    lastProgressText = "";
+                    // Auto-switch to the newly downloaded model
+                    if (path != null && repoId != null) {
+                        for (ModelInfo m : ModelInfo.all()) {
+                            if (m.hfRepoId.equals(repoId)) {
+                                switchToModel(m, new File(path));
+                                break;
+                            }
+                        }
+                    }
+                    populateModelList();
+                    break;
+                }
+                case DownloadService.ACTION_ERROR: {
+                    String err = intent.getStringExtra(DownloadService.EXTRA_ERROR);
+                    downloadingModelRepoId = null;
+                    lastProgressPct = 0;
+                    lastProgressText = "";
+                    Toast.makeText(ModelsActivity.this,
+                            "Download failed: " + err, Toast.LENGTH_LONG).show();
+                    populateModelList();
+                    break;
+                }
+                case DownloadService.ACTION_CANCELLED: {
+                    downloadingModelRepoId = null;
+                    lastProgressPct = 0;
+                    lastProgressText = "";
+                    populateModelList();
+                    break;
+                }
+            }
+        }
+    };
+
+    // ─────────────────────── Lifecycle ────────────────────────
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         ThemeHelper.applyTheme(this);
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_models);
+
+        // Request POST_NOTIFICATIONS on Android 13+ so the DownloadService notification appears
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.POST_NOTIFICATIONS}, 101);
+            }
+        }
 
         Toolbar toolbar = findViewById(R.id.toolbar);
         setSupportActionBar(toolbar);
@@ -54,6 +126,26 @@ public class ModelsActivity extends AppCompatActivity {
         populateModelList();
     }
 
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // Register broadcast receiver to receive download updates from DownloadService
+        IntentFilter filter = new IntentFilter();
+        filter.addAction(DownloadService.ACTION_PROGRESS);
+        filter.addAction(DownloadService.ACTION_COMPLETE);
+        filter.addAction(DownloadService.ACTION_ERROR);
+        filter.addAction(DownloadService.ACTION_CANCELLED);
+        LocalBroadcastManager.getInstance(this).registerReceiver(downloadReceiver, filter);
+        populateModelList(); // Refresh state in case download completed while we were away
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        // Unregister receiver when not visible — DownloadService continues independently
+        LocalBroadcastManager.getInstance(this).unregisterReceiver(downloadReceiver);
+    }
+
     // ─────────────────────── UI population ────────────────────────
 
     private void populateModelList() {
@@ -67,7 +159,6 @@ public class ModelsActivity extends AppCompatActivity {
         boolean anyDownloaded = false;
 
         for (ModelInfo model : all) {
-            // A model is "downloaded" if any file in filesDir starts with the expected local name
             File found = findDownloadedFile(model);
             if (found != null) {
                 anyDownloaded = true;
@@ -80,10 +171,6 @@ public class ModelsActivity extends AppCompatActivity {
         txtNoModels.setVisibility(anyDownloaded ? View.GONE : View.VISIBLE);
     }
 
-    /**
-     * Scans getFilesDir() for a file belonging to this model.
-     * We match by hfRepoId slug + preferredExtension to survive filename changes.
-     */
     private File findDownloadedFile(ModelInfo model) {
         String slug = model.hfRepoId.replace("/", "_");
         File dir = getFilesDir();
@@ -134,164 +221,75 @@ public class ModelsActivity extends AppCompatActivity {
         Button       btnPause   = card.findViewById(R.id.btn_pause_resume);
         Button       btnCancel  = card.findViewById(R.id.btn_cancel);
 
-        boolean isThisModelDownloading = model.hfRepoId.equals(downloadingModelRepoId);
-        boolean isAnyModelDownloading = downloadingModelRepoId != null;
+        boolean isThisDownloading = model.hfRepoId.equals(downloadingModelRepoId);
+        boolean isAnyDownloading  = downloadingModelRepoId != null;
 
-        if (isThisModelDownloading) {
+        if (isThisDownloading) {
             btnDownload.setEnabled(false);
             layoutProg.setVisibility(View.VISIBLE);
             progressBar.setProgress(lastProgressPct);
             txtProg.setText(lastProgressText);
-            
-            if (activeDownloadTask != null && activeDownloadTask.isPaused()) {
-                btnPause.setText("Resume");
-            } else {
-                btnPause.setText("Pause");
-            }
+            btnPause.setText("Pause");
 
             btnPause.setOnClickListener(v -> {
-                if (activeDownloadTask != null) {
-                    if (activeDownloadTask.isPaused()) {
-                        activeDownloadTask.resume();
-                        btnPause.setText("Pause");
-                        txtProg.setText("Resuming...");
-                        lastProgressText = "Resuming...";
-                    } else {
-                        activeDownloadTask.pause();
-                        btnPause.setText("Resume");
-                        txtProg.setText("Paused");
-                        lastProgressText = "Paused";
-                    }
-                }
+                String cmd = "Pause".equals(btnPause.getText().toString())
+                        ? DownloadService.CMD_PAUSE : DownloadService.CMD_RESUME;
+                Intent svcIntent = new Intent(this, DownloadService.class);
+                svcIntent.setAction(cmd);
+                startService(svcIntent);
+                btnPause.setText("Pause".equals(btnPause.getText().toString()) ? "Resume" : "Pause");
             });
 
             btnCancel.setOnClickListener(v -> {
-                if (activeDownloadTask != null) {
-                    activeDownloadTask.cancel();
-                }
-                activeDownloadTask = null;
-                downloadingModelRepoId = null;
-                lastProgressPct = 0;
-                lastProgressText = "";
-                populateModelList();
+                Intent svcIntent = new Intent(this, DownloadService.class);
+                svcIntent.setAction(DownloadService.CMD_CANCEL);
+                startService(svcIntent);
             });
 
         } else {
             layoutProg.setVisibility(View.GONE);
-            btnDownload.setEnabled(!isAnyModelDownloading);
+            btnDownload.setEnabled(!isAnyDownloading);
         }
 
-        btnDownload.setOnClickListener(v -> {
-            // Disable other downloads
-            downloadingModelRepoId = model.hfRepoId;
-            lastProgressPct = 0;
-            lastProgressText = "Resolving download URL…";
-            populateModelList(); // Refresh lists to show progress on this card and disable others
-
-            HfModelResolver resolver = new HfModelResolver(TokenConfig.getHfToken());
-
-            // Step 1: resolve the actual filename via HF API (off main thread)
-            executor.submit(() -> {
-                try {
-                    HfModelResolver.ResolvedFile resolved = resolver.resolve(model);
-
-                    // Derive a stable local filename: slug_<resolved filename>
-                    String slug = model.hfRepoId.replace("/", "_");
-                    File dest = new File(getFilesDir(), slug + "_" + resolved.fileName);
-
-                    mainHandler.post(() -> {
-                        lastProgressText = "Starting download...";
-                        updateDownloadingCardText(model.hfRepoId, lastProgressText);
-                    });
-
-                    // Step 2: stream download with progress
-                    activeDownloadTask = resolver.download(resolved, dest.getParentFile(),
-                            new HfModelResolver.ProgressListener() {
-
-                        // Override to save to our named dest instead of resolved.fileName
-                        File actualDest = dest;
-
-                        @Override
-                        public void onProgress(long downloaded, long total) {
-                            mainHandler.post(() -> {
-                                if (total > 0) {
-                                    int pct = (int) (downloaded * 100 / total);
-                                    lastProgressPct = pct;
-                                    lastProgressText = "Downloading… " + pct + "% ("
-                                            + formatSize(downloaded) + " / " + formatSize(total) + ")";
-                                    updateDownloadingCardProgress(model.hfRepoId, pct, lastProgressText);
-                                }
-                            });
-                        }
-
-                        @Override
-                        public void onComplete(File file) {
-                            // HfModelResolver saves to resolved.fileName; rename to our stable name
-                            if (!file.equals(actualDest)) {
-                                file.renameTo(actualDest);
-                            }
-                            mainHandler.post(() -> {
-                                lastProgressText = "Done ✓";
-                                activeDownloadTask = null;
-                                downloadingModelRepoId = null;
-                                switchToModel(model, actualDest);
-                                populateModelList();
-                            });
-                        }
-
-                        @Override
-                        public void onError(Exception e) {
-                            mainHandler.post(() -> {
-                                activeDownloadTask = null;
-                                downloadingModelRepoId = null;
-                                lastProgressPct = 0;
-                                lastProgressText = "Failed: " + e.getMessage();
-                                Toast.makeText(ModelsActivity.this, "Download failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                                populateModelList();
-                            });
-                        }
-                    });
-
-                } catch (Exception e) {
-                    mainHandler.post(() -> {
-                        activeDownloadTask = null;
-                        downloadingModelRepoId = null;
-                        lastProgressPct = 0;
-                        lastProgressText = "Resolve error: " + e.getMessage();
-                        Toast.makeText(ModelsActivity.this, "Resolve failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                        populateModelList();
-                    });
-                }
-            });
-        });
+        btnDownload.setOnClickListener(v -> startModelDownload(model));
 
         containerAvailable.addView(card);
     }
 
-    private void updateDownloadingCardProgress(String repoId, int pct, String text) {
-        for (int i = 0; i < containerAvailable.getChildCount(); i++) {
-            View child = containerAvailable.getChildAt(i);
-            TextView nameView = child.findViewById(R.id.txt_available_name);
-            // Search model corresponding to the card
-            for (ModelInfo m : ModelInfo.all()) {
-                if (m.displayName.equals(nameView.getText().toString()) && m.hfRepoId.equals(repoId)) {
-                    ProgressBar progressBar = child.findViewById(R.id.progress_download);
-                    TextView txtProg = child.findViewById(R.id.txt_download_progress);
-                    if (progressBar != null) progressBar.setProgress(pct);
-                    if (txtProg != null) txtProg.setText(text);
-                    return;
-                }
-            }
+    // ─────────────────────── Download via Service ────────────────────────
+
+    private void startModelDownload(ModelInfo model) {
+        downloadingModelRepoId = model.hfRepoId;
+        lastProgressPct = 0;
+        lastProgressText = "Starting…";
+        populateModelList(); // Refresh UI immediately
+
+        Intent svcIntent = new Intent(this, DownloadService.class);
+        svcIntent.setAction(DownloadService.CMD_START);
+        svcIntent.putExtra(DownloadService.EXTRA_MODEL_NAME,  model.displayName);
+        svcIntent.putExtra(DownloadService.EXTRA_MODEL_HF_ID, model.hfRepoId);
+        svcIntent.putExtra(DownloadService.EXTRA_HF_TOKEN,    TokenConfig.getHfToken());
+        svcIntent.putExtra(DownloadService.EXTRA_DEST_DIR,    getFilesDir().getAbsolutePath());
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(svcIntent);
+        } else {
+            startService(svcIntent);
         }
     }
 
-    private void updateDownloadingCardText(String repoId, String text) {
+    private void updateDownloadingCardProgress(String repoId, int pct, String text) {
+        if (repoId == null) return;
         for (int i = 0; i < containerAvailable.getChildCount(); i++) {
             View child = containerAvailable.getChildAt(i);
             TextView nameView = child.findViewById(R.id.txt_available_name);
+            if (nameView == null) continue;
             for (ModelInfo m : ModelInfo.all()) {
-                if (m.displayName.equals(nameView.getText().toString()) && m.hfRepoId.equals(repoId)) {
+                if (m.displayName.equals(nameView.getText().toString())
+                        && m.hfRepoId.equals(repoId)) {
+                    ProgressBar pb  = child.findViewById(R.id.progress_download);
                     TextView txtProg = child.findViewById(R.id.txt_download_progress);
+                    if (pb != null) pb.setProgress(pct);
                     if (txtProg != null) txtProg.setText(text);
                     return;
                 }
@@ -308,23 +306,33 @@ public class ModelsActivity extends AppCompatActivity {
         ed.putBoolean("isModelDownloaded", true);
         ed.apply();
 
-        Toast.makeText(this, "Loading " + model.displayName + "...", Toast.LENGTH_SHORT).show();
-        LLMInferenceManager.getInstance().initializeAsync(this, localFile.getAbsolutePath(), new LLMInferenceManager.InitializationListener() {
+        Toast.makeText(this, "Switching to " + model.displayName + "…", Toast.LENGTH_SHORT).show();
+        LLMInferenceManager.getInstance().initializeAsync(this, localFile.getAbsolutePath(),
+                new LLMInferenceManager.InitializationListener() {
             @Override
             public void onSuccess() {
-                Toast.makeText(ModelsActivity.this, "Switched to " + model.displayName, Toast.LENGTH_SHORT).show();
+                Toast.makeText(ModelsActivity.this,
+                        "✓ " + model.displayName + " ready", Toast.LENGTH_SHORT).show();
                 populateModelList();
             }
 
             @Override
             public void onError(Exception e) {
-                Toast.makeText(ModelsActivity.this, "Load error: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                Toast.makeText(ModelsActivity.this,
+                        "Load error: " + e.getMessage(), Toast.LENGTH_LONG).show();
                 populateModelList();
             }
         });
     }
 
     private void deleteModel(ModelInfo model, File localFile) {
+        // If it's the active model, release it from memory first
+        String activePath = getSharedPreferences("KnowOfflinePrefs", MODE_PRIVATE)
+                .getString("modelFilePath", "");
+        if (localFile.getAbsolutePath().equals(activePath)) {
+            LLMInferenceManager.getInstance().releaseModel();
+        }
+
         if (localFile.delete()) {
             SharedPreferences prefs = getSharedPreferences("KnowOfflinePrefs", MODE_PRIVATE);
             if (model.displayName.equals(prefs.getString("activeModel", null))) {
@@ -354,11 +362,5 @@ public class ModelsActivity extends AppCompatActivity {
     public boolean onOptionsItemSelected(MenuItem item) {
         if (item.getItemId() == android.R.id.home) { finish(); return true; }
         return super.onOptionsItemSelected(item);
-    }
-
-    @Override
-    protected void onDestroy() {
-        super.onDestroy();
-        executor.shutdownNow();
     }
 }

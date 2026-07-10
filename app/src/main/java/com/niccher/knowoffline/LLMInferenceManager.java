@@ -10,6 +10,7 @@ public class LLMInferenceManager {
     private static LLMInferenceManager instance;
     private LlmInference llmInference;
     private GenerateListener currentListener;
+    private String currentModelPath = null;
 
     public interface GenerateListener {
         void onPartialResult(String text, boolean done);
@@ -21,8 +22,10 @@ public class LLMInferenceManager {
         void onError(Exception e);
     }
 
-    private final java.util.concurrent.ExecutorService executor = java.util.concurrent.Executors.newSingleThreadExecutor();
-    private final android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final java.util.concurrent.ExecutorService executor =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final android.os.Handler mainHandler =
+            new android.os.Handler(android.os.Looper.getMainLooper());
 
     private LLMInferenceManager() {}
 
@@ -33,12 +36,36 @@ public class LLMInferenceManager {
         return instance;
     }
 
+    /** Returns true if a model is currently loaded and ready to generate. */
+    public boolean isInitialized() {
+        return llmInference != null;
+    }
+
+    /** Returns the file path of the currently-loaded model, or null if none. */
+    public String getCurrentModelPath() {
+        return currentModelPath;
+    }
+
+    /**
+     * Initializes the model asynchronously. If the same model path is already
+     * loaded, calls onSuccess immediately without reloading.
+     */
     public void initializeAsync(Context context, String modelPath, InitializationListener initListener) {
+        // Skip redundant re-initialization for the same model
+        if (modelPath != null && modelPath.equals(currentModelPath) && llmInference != null) {
+            mainHandler.post(() -> {
+                if (initListener != null) initListener.onSuccess();
+            });
+            return;
+        }
+
         executor.submit(() -> {
             try {
+                // Close and release current model from native memory
                 if (llmInference != null) {
                     llmInference.close();
                     llmInference = null;
+                    currentModelPath = null;
                 }
 
                 File modelFile = new File(modelPath);
@@ -51,7 +78,8 @@ public class LLMInferenceManager {
                         .build();
 
                 llmInference = LlmInference.createFromOptions(context, options);
-                
+                currentModelPath = modelPath;
+
                 mainHandler.post(() -> {
                     if (initListener != null) initListener.onSuccess();
                 });
@@ -63,9 +91,23 @@ public class LLMInferenceManager {
         });
     }
 
+    /**
+     * Explicitly releases the model from native memory. Call when you want to
+     * free RAM without loading a new model (e.g. on low memory).
+     */
+    public void releaseModel() {
+        executor.submit(() -> {
+            if (llmInference != null) {
+                llmInference.close();
+                llmInference = null;
+                currentModelPath = null;
+            }
+        });
+    }
+
     public void generateAsync(String prompt, GenerateListener listener) {
         if (llmInference == null) {
-            listener.onError(new Exception("LLM Inference not initialized. Please select and download a model."));
+            listener.onError(new Exception("LLM not initialized. Please select and download a model."));
             return;
         }
 

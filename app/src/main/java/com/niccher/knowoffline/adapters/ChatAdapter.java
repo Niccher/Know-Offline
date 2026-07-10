@@ -22,7 +22,6 @@ public class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
 
     public ChatAdapter(List<ChatMessage> messageList) {
         this.messageList = messageList;
-        // Initializes a detailed timestamp format (e.g., "Tue, Jul 7, 2026 8:15:30 PM")
         this.timeFormatter = new SimpleDateFormat("EEE, MMM d, yyyy h:mm:ss a", Locale.getDefault());
     }
 
@@ -35,10 +34,12 @@ public class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     @Override
     public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
         if (viewType == ChatMessage.TYPE_USER) {
-            View view = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_chat_bubble_user, parent, false);
+            View view = LayoutInflater.from(parent.getContext())
+                    .inflate(R.layout.item_chat_bubble_user, parent, false);
             return new UserViewHolder(view);
         } else {
-            View view = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_chat_bubble_ai, parent, false);
+            View view = LayoutInflater.from(parent.getContext())
+                    .inflate(R.layout.item_chat_bubble_ai, parent, false);
             return new AiViewHolder(view);
         }
     }
@@ -47,7 +48,6 @@ public class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
         ChatMessage message = messageList.get(position);
 
-        // Fallback: If your model has a timestamp long, convert it. If not, use current time.
         String timeString;
         try {
             timeString = timeFormatter.format(new Date(message.getTimestamp()));
@@ -64,6 +64,15 @@ public class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             AiViewHolder aiHolder = (AiViewHolder) holder;
             aiHolder.txtAiMessage.setText(message.getMessage());
             aiHolder.txtAiTime.setText(timeString);
+
+            // Show generation metadata (elapsed time, token rate) only on completed AI responses
+            String meta = message.getMetadata();
+            if (meta != null && !meta.isEmpty()) {
+                aiHolder.txtAiMeta.setText(meta);
+                aiHolder.txtAiMeta.setVisibility(View.VISIBLE);
+            } else {
+                aiHolder.txtAiMeta.setVisibility(View.GONE);
+            }
         }
     }
 
@@ -81,19 +90,20 @@ public class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         UserViewHolder(View itemView) {
             super(itemView);
             txtUserMessage = itemView.findViewById(R.id.txt_user_message);
-            txtUserTime = itemView.findViewById(R.id.txt_user_time);
+            txtUserTime    = itemView.findViewById(R.id.txt_user_time);
         }
     }
 
     static class AiViewHolder extends RecyclerView.ViewHolder {
         TextView txtAiMessage;
         TextView txtAiTime;
+        TextView txtAiMeta;
 
         AiViewHolder(View itemView) {
             super(itemView);
-            // Corrected to reference the modern layout resource structures cleanly
             txtAiMessage = itemView.findViewById(R.id.txt_system_message);
-            txtAiTime = itemView.findViewById(R.id.txt_system_time);
+            txtAiTime    = itemView.findViewById(R.id.txt_system_time);
+            txtAiMeta    = itemView.findViewById(R.id.txt_ai_meta);
         }
     }
 }

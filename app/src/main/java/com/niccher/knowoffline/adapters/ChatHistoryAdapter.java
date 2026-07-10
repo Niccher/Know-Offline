@@ -3,6 +3,7 @@ package com.niccher.knowoffline.adapters;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ImageButton;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -20,6 +21,7 @@ public class ChatHistoryAdapter extends RecyclerView.Adapter<ChatHistoryAdapter.
 
     public interface OnSessionClickListener {
         void onSessionClick(ChatSession session);
+        void onDeleteClick(ChatSession session);
     }
 
     private final List<ChatSession> sessions;
@@ -46,8 +48,13 @@ public class ChatHistoryAdapter extends RecyclerView.Adapter<ChatHistoryAdapter.
         holder.txtTitle.setText(session.title);
         holder.txtTime.setText(sdf.format(new Date(session.createdAt)));
         holder.txtModel.setText(session.modelUsed != null ? session.modelUsed : "Unknown");
+        
         holder.itemView.setOnClickListener(v -> {
             if (listener != null) listener.onSessionClick(session);
+        });
+
+        holder.btnDelete.setOnClickListener(v -> {
+            if (listener != null) listener.onDeleteClick(session);
         });
     }
 
@@ -58,12 +65,14 @@ public class ChatHistoryAdapter extends RecyclerView.Adapter<ChatHistoryAdapter.
 
     static class ViewHolder extends RecyclerView.ViewHolder {
         TextView txtTitle, txtTime, txtModel;
+        ImageButton btnDelete;
 
         ViewHolder(View v) {
             super(v);
             txtTitle = v.findViewById(R.id.txt_history_title);
             txtTime  = v.findViewById(R.id.txt_history_time);
             txtModel = v.findViewById(R.id.txt_history_model);
+            btnDelete = v.findViewById(R.id.btn_delete_chat);
         }
     }
 }

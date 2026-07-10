@@ -5,6 +5,7 @@ import android.os.Bundle;
 import android.view.MenuItem;
 import android.view.View;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.Toolbar;
@@ -54,15 +55,35 @@ public class HistoryActivity extends AppCompatActivity {
                 } else {
                     recyclerHistory.setVisibility(View.VISIBLE);
                     txtNoHistory.setVisibility(View.GONE);
-                    ChatHistoryAdapter adapter = new ChatHistoryAdapter(sessions, session -> {
-                        Intent intent = new Intent(HistoryActivity.this, MainActivity.class);
-                        intent.putExtra("load_session_id", session.id);
-                        intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-                        startActivity(intent);
-                        finish();
+                    ChatHistoryAdapter adapter = new ChatHistoryAdapter(sessions, new ChatHistoryAdapter.OnSessionClickListener() {
+                        @Override
+                        public void onSessionClick(ChatSession session) {
+                            Intent intent = new Intent(HistoryActivity.this, MainActivity.class);
+                            intent.putExtra("load_session_id", session.id);
+                            intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                            startActivity(intent);
+                            finish();
+                        }
+
+                        @Override
+                        public void onDeleteClick(ChatSession session) {
+                            deleteSession(session);
+                        }
                     });
                     recyclerHistory.setAdapter(adapter);
                 }
+            });
+        }).start();
+    }
+
+    private void deleteSession(ChatSession session) {
+        new Thread(() -> {
+            AppDatabase db = AppDatabase.getDatabase(this);
+            db.chatDao().deleteMessagesForSession(session.id);
+            db.chatDao().deleteSession(session.id);
+            runOnUiThread(() -> {
+                Toast.makeText(HistoryActivity.this, "Chat deleted", Toast.LENGTH_SHORT).show();
+                loadHistory();
             });
         }).start();
     }

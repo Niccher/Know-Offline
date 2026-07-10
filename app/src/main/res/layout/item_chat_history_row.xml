@@ -8,44 +8,68 @@
     android:focusable="true"
     android:padding="16dp">
 
-    <TextView
-        android:id="@+id/txt_history_title"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Chat Title"
-        android:textColor="@color/dark_text_primary"
-        android:textSize="16sp"
-        android:textStyle="bold"
-        android:ellipsize="end"
-        android:maxLines="1"/>
-
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:layout_marginTop="4dp">
+        android:gravity="center_vertical">
 
-        <TextView
-            android:id="@+id/txt_history_time"
+        <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="Today, 3:24 PM"
-            android:textColor="@color/dark_text_secondary"
-            android:textSize="13sp"/>
+            android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/txt_history_model"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Gemma 2B"
-            android:textColor="@color/dark_primary"
-            android:textSize="12sp"
-            android:background="@drawable/bg_chip"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"
-            android:paddingTop="2dp"
-            android:paddingBottom="2dp"/>
+            <TextView
+                android:id="@+id/txt_history_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Chat Title"
+                android:textColor="@color/dark_text_primary"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                android:ellipsize="end"
+                android:maxLines="1"/>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:layout_marginTop="4dp">
+
+                <TextView
+                    android:id="@+id/txt_history_time"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Today, 3:24 PM"
+                    android:textColor="@color/dark_text_secondary"
+                    android:textSize="13sp"/>
+
+                <TextView
+                    android:id="@+id/txt_history_model"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Gemma 2B"
+                    android:textColor="@color/dark_primary"
+                    android:textSize="12sp"
+                    android:background="@drawable/bg_chip"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp"
+                    android:layout_marginEnd="8dp"/>
+            </LinearLayout>
+        </LinearLayout>
+
+        <ImageButton
+            android:id="@+id/btn_delete_chat"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:src="@android:drawable/ic_menu_delete"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Delete Chat"
+            android:tint="#CF6679" />
     </LinearLayout>
 
     <View

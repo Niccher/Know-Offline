@@ -20,7 +20,14 @@ public interface ChatDao {
 
     @Query("SELECT * FROM chat_messages WHERE sessionId = :sessionId ORDER BY timestamp ASC")
     List<ChatMessageEntity> getMessagesForSession(long sessionId);
-    
+
+    @Query("DELETE FROM chat_sessions WHERE id = :sessionId")
+    void deleteSession(long sessionId);
+
+    @Query("DELETE FROM chat_messages WHERE sessionId = :sessionId")
+    void deleteMessagesForSession(long sessionId);
+
     @Query("DELETE FROM chat_sessions")
     void clearAllSessions();
 }
+

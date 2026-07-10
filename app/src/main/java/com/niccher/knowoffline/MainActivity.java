@@ -30,6 +30,7 @@ import com.niccher.knowoffline.db.ChatSession;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 public class MainActivity extends AppCompatActivity implements NavigationView.OnNavigationItemSelectedListener {
 
@@ -107,7 +108,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     @Override
     protected void onResume() {
         super.onResume();
-        // Load active model (might have changed in ModelsActivity)
+
         SharedPreferences prefs = getSharedPreferences("KnowOfflinePrefs", MODE_PRIVATE);
         String modelFilePath = prefs.getString("modelFilePath", "");
         String activeModel   = prefs.getString("activeModel", null);
@@ -117,18 +118,24 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                 : "⚙  No model selected — go to Models to download one");
 
         if (!modelFilePath.isEmpty()) {
-            Toast.makeText(this, "Loading model, please wait...", Toast.LENGTH_SHORT).show();
-            LLMInferenceManager.getInstance().initializeAsync(this, modelFilePath, new LLMInferenceManager.InitializationListener() {
-                @Override
-                public void onSuccess() {
-                    Toast.makeText(MainActivity.this, "Model loaded successfully", Toast.LENGTH_SHORT).show();
-                }
+            LLMInferenceManager llmMgr = LLMInferenceManager.getInstance();
+            // Only initialize if the model path has changed (avoids repeated "Loading…" toasts)
+            if (!modelFilePath.equals(llmMgr.getCurrentModelPath())) {
+                Toast.makeText(this, "Loading model, please wait…", Toast.LENGTH_SHORT).show();
+                llmMgr.initializeAsync(this, modelFilePath, new LLMInferenceManager.InitializationListener() {
+                    @Override
+                    public void onSuccess() {
+                        Toast.makeText(MainActivity.this,
+                                "✓ Model ready", Toast.LENGTH_SHORT).show();
+                    }
 
-                @Override
-                public void onError(Exception e) {
-                    Toast.makeText(MainActivity.this, "Failed to load model: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                }
-            });
+                    @Override
+                    public void onError(Exception e) {
+                        Toast.makeText(MainActivity.this,
+                                "Failed to load model: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                    }
+                });
+            }
         }
     }
 
@@ -245,19 +252,40 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         String systemPrompt = prefs.getString("systemPrompt", "You are a helpful assistant.");
         String fullPrompt = systemPrompt + "\nUser: " + userPrompt + "\nAssistant:";
 
+        final long startTimeMs = System.currentTimeMillis();
+
         LLMInferenceManager.getInstance().generateAsync(fullPrompt, new LLMInferenceManager.GenerateListener() {
             final StringBuilder sb = new StringBuilder();
+            int tokenCount = 0;
 
             @Override
             public void onPartialResult(String text, boolean done) {
                 runOnUiThread(() -> {
-                    if (text != null) {
+                    if (text != null && !text.isEmpty()) {
                         sb.append(text);
+                        tokenCount++;
                         aiMsg.setMessage(sb.toString().trim());
                         chatAdapter.notifyItemChanged(idx);
                         recyclerChat.smoothScrollToPosition(idx);
                     }
-                    if (done) saveMessageToDb(aiMsg);
+                    if (done) {
+                        // Set timestamp to COMPLETION time, not start time
+                        long endTimeMs = System.currentTimeMillis();
+                        long elapsedMs = endTimeMs - startTimeMs;
+                        aiMsg.setTimestamp(endTimeMs);
+
+                        // Build generation metadata string
+                        float elapsedSec = elapsedMs / 1000f;
+                        float tokPerSec = tokenCount > 0 && elapsedSec > 0
+                                ? tokenCount / elapsedSec : 0;
+                        String meta = String.format(Locale.getDefault(),
+                                "⚡ %.1f s · %d tokens · %.1f tok/s",
+                                elapsedSec, tokenCount, tokPerSec);
+                        aiMsg.setMetadata(meta);
+                        chatAdapter.notifyItemChanged(idx);
+
+                        saveMessageToDb(aiMsg);
+                    }
                 });
             }
 
@@ -265,6 +293,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             public void onError(Exception e) {
                 runOnUiThread(() -> {
                     aiMsg.setMessage("Error: " + e.getMessage());
+                    aiMsg.setTimestamp(System.currentTimeMillis());
                     chatAdapter.notifyItemChanged(idx);
                     saveMessageToDb(aiMsg);
                 });
