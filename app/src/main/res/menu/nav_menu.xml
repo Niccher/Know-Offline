@@ -1,21 +1,39 @@
 <?xml version="1.0" encoding="utf-8"?>
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
     <group android:checkableBehavior="single">
-        <item
-            android:id="@+id/nav_new_chat"
-            android:icon="@android:drawable/ic_menu_edit"
-            android:title="New Chat" />
-        <item
-            android:id="@+id/nav_settings"
-            android:icon="@android:drawable/ic_menu_preferences"
-            android:title="Settings" />
-        <item
-            android:id="@+id/nav_theme"
-            android:icon="@android:drawable/ic_menu_gallery"
-            android:title="Change Theme" />
-        <item
-            android:id="@+id/nav_about"
-            android:icon="@android:drawable/ic_menu_info_details"
-            android:title="About App" />
+        <item android:title="Library">
+            <menu>
+                <item
+                    android:id="@+id/nav_new_chat"
+                    android:icon="@android:drawable/ic_menu_edit"
+                    android:title="New Chat" />
+                <item
+                    android:id="@+id/nav_history"
+                    android:icon="@android:drawable/ic_menu_recent_history"
+                    android:title="History" />
+            </menu>
+        </item>
+
+        <item android:title="Tools">
+            <menu>
+                <item
+                    android:id="@+id/nav_models"
+                    android:icon="@android:drawable/ic_menu_manage"
+                    android:title="Models" />
+                <item
+                    android:id="@+id/nav_settings"
+                    android:icon="@android:drawable/ic_menu_preferences"
+                    android:title="Settings" />
+            </menu>
+        </item>
+
+        <item android:title="Account">
+            <menu>
+                <item
+                    android:id="@+id/nav_about"
+                    android:icon="@android:drawable/ic_menu_info_details"
+                    android:title="About App" />
+            </menu>
+        </item>
     </group>
 </menu>

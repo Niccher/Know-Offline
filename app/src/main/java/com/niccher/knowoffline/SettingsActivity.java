@@ -90,8 +90,9 @@ public class SettingsActivity extends AppCompatActivity {
         boolean anyFound = false;
 
         for (ModelInfo model : all) {
-            File f = new File(getFilesDir(), model.fileName);
-            if (!f.exists() || f.length() == 0) continue;
+            // Find by slug prefix — same logic as ModelsActivity.findDownloadedFile()
+            File f = findDownloadedFile(model);
+            if (f == null) continue;
             anyFound = true;
 
             View card = LayoutInflater.from(this).inflate(
@@ -179,6 +180,18 @@ public class SettingsActivity extends AppCompatActivity {
             empty.setPadding(16, 16, 16, 16);
             containerSettingsModels.addView(empty);
         }
+    }
+
+    private File findDownloadedFile(ModelInfo model) {
+        String slug = model.hfRepoId.replace("/", "_");
+        File dir = getFilesDir();
+        if (dir == null || !dir.exists()) return null;
+        File[] files = dir.listFiles();
+        if (files == null) return null;
+        for (File f : files) {
+            if (f.getName().startsWith(slug) && f.length() > 0) return f;
+        }
+        return null;
     }
 
     @Override

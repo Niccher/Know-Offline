@@ -5,16 +5,15 @@ import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.view.LayoutInflater;
+import android.view.MenuItem;
 import android.view.View;
-import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
-import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.ActionBarDrawerToggle;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.Toolbar;
@@ -23,16 +22,16 @@ import androidx.drawerlayout.widget.DrawerLayout;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.google.android.material.navigation.NavigationView;
 import com.niccher.knowoffline.adapters.ChatAdapter;
 import com.niccher.knowoffline.db.AppDatabase;
 import com.niccher.knowoffline.db.ChatMessageEntity;
 import com.niccher.knowoffline.db.ChatSession;
 
-import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
-public class MainActivity extends AppCompatActivity {
+public class MainActivity extends AppCompatActivity implements NavigationView.OnNavigationItemSelectedListener {
 
     private AppDatabase db;
     private long currentSessionId = -1;
@@ -43,10 +42,6 @@ public class MainActivity extends AppCompatActivity {
     private EditText inputMessage;
     private ImageButton btnSend;
     private TextView txtWelcomeModel;
-
-    private LinearLayout containerDownloaded;
-    private LinearLayout containerAvailable;
-    private TextView txtNoModels;
 
     private ChatAdapter chatAdapter;
     private List<ChatMessage> messageList;
@@ -72,25 +67,9 @@ public class MainActivity extends AppCompatActivity {
         drawerLayout.addDrawerListener(toggle);
         toggle.syncState();
 
-        // Drawer containers
-        containerDownloaded = findViewById(R.id.container_downloaded_models);
-        containerAvailable  = findViewById(R.id.container_available_models);
-        txtNoModels         = findViewById(R.id.txt_no_models);
-
-        // Drawer footer actions
-        findViewById(R.id.btn_nav_new_chat).setOnClickListener(v -> startNewChat());
-        findViewById(R.id.btn_nav_settings).setOnClickListener(v -> {
-            startActivity(new Intent(this, SettingsActivity.class));
-            drawerLayout.closeDrawer(GravityCompat.START);
-        });
-
-        // History button in toolbar
-        ImageButton btnHistory = findViewById(R.id.btn_toolbar_history);
-        btnHistory.setOnClickListener(v -> {
-            ChatHistoryBottomSheet sheet = new ChatHistoryBottomSheet();
-            sheet.setOnSessionSelectedListener(session -> loadSession(session.id));
-            sheet.show(getSupportFragmentManager(), "chat_history");
-        });
+        // NavigationView
+        NavigationView navView = findViewById(R.id.nav_view);
+        navView.setNavigationItemSelectedListener(this);
 
         // Views
         layoutWelcome   = findViewById(R.id.layout_welcome);
@@ -115,130 +94,69 @@ public class MainActivity extends AppCompatActivity {
         // Database
         db = AppDatabase.getDatabase(this);
 
-        // Load model
+        handleIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIntent(intent);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // Load active model (might have changed in ModelsActivity)
         SharedPreferences prefs = getSharedPreferences("KnowOfflinePrefs", MODE_PRIVATE);
         String modelFilePath = prefs.getString("modelFilePath", "");
         String activeModel   = prefs.getString("activeModel", null);
 
         txtWelcomeModel.setText(activeModel != null
                 ? "⚙  Active: " + activeModel
-                : "⚙  No model selected — open ☰ to download one");
+                : "⚙  No model selected — go to Models to download one");
 
         if (!modelFilePath.isEmpty()) {
-            try {
-                LLMInferenceManager.getInstance().initialize(this, modelFilePath);
-            } catch (Exception e) {
-                Toast.makeText(this, "Failed to load model: " + e.getMessage(), Toast.LENGTH_LONG).show();
-            }
-        }
-
-        populateModelDrawer();
-    }
-
-    // ────────────────────── Drawer: populate model sections ──────────────────────
-
-    private void populateModelDrawer() {
-        containerDownloaded.removeAllViews();
-        containerAvailable.removeAllViews();
-
-        SharedPreferences prefs = getSharedPreferences("KnowOfflinePrefs", MODE_PRIVATE);
-        String activeModel = prefs.getString("activeModel", null);
-
-        ModelInfo[] all = ModelInfo.all();
-        boolean anyDownloaded = false;
-
-        for (ModelInfo model : all) {
-            File f = new File(getFilesDir(), model.fileName);
-            if (f.exists() && f.length() > 0) {
-                anyDownloaded = true;
-                addDownloadedModelCard(model, activeModel);
-            } else {
-                addAvailableModelCard(model);
-            }
-        }
-
-        txtNoModels.setVisibility(anyDownloaded ? View.GONE : View.VISIBLE);
-    }
-
-    private void addDownloadedModelCard(ModelInfo model, String activeModel) {
-        View card = LayoutInflater.from(this).inflate(R.layout.item_model_downloaded, containerDownloaded, false);
-
-        TextView txtName   = card.findViewById(R.id.txt_model_name);
-        TextView txtSize   = card.findViewById(R.id.txt_model_size);
-        TextView txtBadge  = card.findViewById(R.id.txt_active_badge);
-        Button   btnUse    = card.findViewById(R.id.btn_use_model);
-
-        txtName.setText(model.displayName);
-        txtSize.setText(model.sizeLabel);
-
-        boolean isActive = model.displayName.equals(activeModel);
-        txtBadge.setVisibility(isActive ? View.VISIBLE : View.GONE);
-        btnUse.setEnabled(!isActive);
-        btnUse.setText(isActive ? "Currently Active" : "Use This Model");
-
-        btnUse.setOnClickListener(v -> switchToModel(model));
-        containerDownloaded.addView(card);
-    }
-
-    private void addAvailableModelCard(ModelInfo model) {
-        View card = LayoutInflater.from(this).inflate(R.layout.item_model_available, containerAvailable, false);
-
-        TextView   txtName     = card.findViewById(R.id.txt_available_name);
-        TextView   txtSize     = card.findViewById(R.id.txt_available_size);
-        Button     btnDownload = card.findViewById(R.id.btn_download_model);
-        LinearLayout layoutProg= card.findViewById(R.id.layout_download_progress);
-        TextView   txtProg     = card.findViewById(R.id.txt_download_progress);
-        ProgressBar progressBar= card.findViewById(R.id.progress_download);
-
-        txtName.setText(model.displayName);
-        txtSize.setText(model.sizeLabel);
-
-        btnDownload.setOnClickListener(v -> {
-            btnDownload.setEnabled(false);
-            layoutProg.setVisibility(View.VISIBLE);
-
-            File dest = new File(getFilesDir(), model.fileName);
-            ModelDownloadManager.downloadModel(model.downloadUrl, dest, new ModelDownloadManager.DownloadListener() {
-                @Override public void onProgress(int pct) {
-                    progressBar.setProgress(pct);
-                    txtProg.setText("Downloading... " + pct + "%");
+            Toast.makeText(this, "Loading model, please wait...", Toast.LENGTH_SHORT).show();
+            LLMInferenceManager.getInstance().initializeAsync(this, modelFilePath, new LLMInferenceManager.InitializationListener() {
+                @Override
+                public void onSuccess() {
+                    Toast.makeText(MainActivity.this, "Model loaded successfully", Toast.LENGTH_SHORT).show();
                 }
-                @Override public void onComplete(File file) {
-                    txtProg.setText("Done! ✓");
-                    // Auto-switch to newly downloaded model
-                    switchToModel(model);
-                    // Refresh drawer
-                    populateModelDrawer();
-                }
-                @Override public void onError(Exception e) {
-                    txtProg.setText("Failed: " + e.getMessage());
-                    btnDownload.setEnabled(true);
+
+                @Override
+                public void onError(Exception e) {
+                    Toast.makeText(MainActivity.this, "Failed to load model: " + e.getMessage(), Toast.LENGTH_LONG).show();
                 }
             });
-        });
-
-        containerAvailable.addView(card);
+        }
     }
 
-    private void switchToModel(ModelInfo model) {
-        File f = new File(getFilesDir(), model.fileName);
-        SharedPreferences.Editor ed = getSharedPreferences("KnowOfflinePrefs", MODE_PRIVATE).edit();
-        ed.putString("activeModel",   model.displayName);
-        ed.putString("modelFilePath", f.getAbsolutePath());
-        ed.putBoolean("isModelDownloaded", true);
-        ed.apply();
+    private void handleIntent(Intent intent) {
+        long sessionId = intent.getLongExtra("load_session_id", -1);
+        if (sessionId != -1) {
+            loadSession(sessionId);
+        }
+    }
 
-        txtWelcomeModel.setText("⚙  Active: " + model.displayName);
+    @Override
+    public boolean onNavigationItemSelected(@NonNull MenuItem item) {
+        int id = item.getItemId();
 
-        try {
-            LLMInferenceManager.getInstance().initialize(this, f.getAbsolutePath());
-        } catch (Exception e) {
-            Toast.makeText(this, "Load error: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        if (id == R.id.nav_new_chat) {
+            startNewChat();
+        } else if (id == R.id.nav_history) {
+            startActivity(new Intent(this, HistoryActivity.class));
+        } else if (id == R.id.nav_models) {
+            startActivity(new Intent(this, ModelsActivity.class));
+        } else if (id == R.id.nav_settings) {
+            startActivity(new Intent(this, SettingsActivity.class));
+        } else if (id == R.id.nav_about) {
+            startActivity(new Intent(this, AboutActivity.class));
         }
 
-        Toast.makeText(this, "Switched to " + model.displayName, Toast.LENGTH_SHORT).show();
-        populateModelDrawer();   // refresh badges
         drawerLayout.closeDrawer(GravityCompat.START);
+        return true;
     }
 
     // ────────────────────── Chat session management ──────────────────────
@@ -249,7 +167,6 @@ public class MainActivity extends AppCompatActivity {
         chatAdapter.notifyDataSetChanged();
         recyclerChat.setVisibility(View.GONE);
         layoutWelcome.setVisibility(View.VISIBLE);
-        drawerLayout.closeDrawer(GravityCompat.START);
     }
 
     private void loadSession(long sessionId) {

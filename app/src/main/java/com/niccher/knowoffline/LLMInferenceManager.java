@@ -16,6 +16,14 @@ public class LLMInferenceManager {
         void onError(Exception e);
     }
 
+    public interface InitializationListener {
+        void onSuccess();
+        void onError(Exception e);
+    }
+
+    private final java.util.concurrent.ExecutorService executor = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+
     private LLMInferenceManager() {}
 
     public static LLMInferenceManager getInstance() {
@@ -25,32 +33,34 @@ public class LLMInferenceManager {
         return instance;
     }
 
-    public void initialize(Context context, String modelPath) throws Exception {
-        if (llmInference != null) {
-            llmInference.close();
-            llmInference = null;
-        }
+    public void initializeAsync(Context context, String modelPath, InitializationListener initListener) {
+        executor.submit(() -> {
+            try {
+                if (llmInference != null) {
+                    llmInference.close();
+                    llmInference = null;
+                }
 
-        File modelFile = new File(modelPath);
-        if (!modelFile.exists()) {
-            throw new Exception("Model file does not exist at path: " + modelPath);
-        }
+                File modelFile = new File(modelPath);
+                if (!modelFile.exists()) {
+                    throw new Exception("Model file does not exist at path: " + modelPath);
+                }
 
-        LlmInferenceOptions options = LlmInferenceOptions.builder()
-                .setModelPath(modelPath)
-                .setResultListener((partialResult, done) -> {
-                    if (currentListener != null) {
-                        currentListener.onPartialResult(partialResult, done);
-                    }
-                })
-                .setErrorListener(error -> {
-                    if (currentListener != null) {
-                        currentListener.onError(new Exception(error));
-                    }
-                })
-                .build();
+                LlmInferenceOptions options = LlmInferenceOptions.builder()
+                        .setModelPath(modelPath)
+                        .build();
 
-        llmInference = LlmInference.createFromOptions(context, options);
+                llmInference = LlmInference.createFromOptions(context, options);
+                
+                mainHandler.post(() -> {
+                    if (initListener != null) initListener.onSuccess();
+                });
+            } catch (Exception e) {
+                mainHandler.post(() -> {
+                    if (initListener != null) initListener.onError(e);
+                });
+            }
+        });
     }
 
     public void generateAsync(String prompt, GenerateListener listener) {
@@ -60,6 +70,14 @@ public class LLMInferenceManager {
         }
 
         this.currentListener = listener;
-        llmInference.generateResponseAsync(prompt);
+        try {
+            llmInference.generateResponseAsync(prompt, (partialResult, done) -> {
+                if (currentListener != null) {
+                    currentListener.onPartialResult(partialResult, done);
+                }
+            });
+        } catch (Exception e) {
+            listener.onError(e);
+        }
     }
 }

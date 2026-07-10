@@ -22,25 +22,37 @@ public class ModelDownloadManager {
         new Thread(() -> {
             try {
                 URL url = new URL(urlString);
-                HttpURLConnection connection = (HttpURLConnection) url.openConnection();
-                connection.setInstanceFollowRedirects(true);
-                connection.connect();
+                HttpURLConnection connection = null;
+                boolean redirect = false;
+                int redirects = 0;
 
-                // Check for redirect codes explicitly if needed, but setInstanceFollowRedirects handles simple redirects
-                if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) {
-                    // Check if it's a redirect that requires manual handling (e.g. HTTP to HTTPS)
-                    if (connection.getResponseCode() == HttpURLConnection.HTTP_MOVED_TEMP ||
-                        connection.getResponseCode() == HttpURLConnection.HTTP_MOVED_PERM ||
-                        connection.getResponseCode() == HttpURLConnection.HTTP_SEE_OTHER) {
-                        String newUrl = connection.getHeaderField("Location");
-                        connection = (HttpURLConnection) new URL(newUrl).openConnection();
-                        connection.connect();
+                // Handle up to 5 redirects manually to support protocol changes (HTTP -> HTTPS)
+                do {
+                    connection = (HttpURLConnection) url.openConnection();
+                    connection.setInstanceFollowRedirects(false); // We handle it manually
+                    connection.connect();
+
+                    int status = connection.getResponseCode();
+                    if (status != HttpURLConnection.HTTP_OK) {
+                        if (status == HttpURLConnection.HTTP_MOVED_TEMP
+                            || status == HttpURLConnection.HTTP_MOVED_PERM
+                            || status == HttpURLConnection.HTTP_SEE_OTHER) {
+                            
+                            redirect = true;
+                            String newUrl = connection.getHeaderField("Location");
+                            url = new URL(newUrl);
+                            redirects++;
+                        } else {
+                            throw new Exception("Server returned HTTP " + status + " " + connection.getResponseMessage());
+                        }
+                    } else {
+                        redirect = false;
                     }
-                }
+                } while (redirect && redirects < 5);
 
                 if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) {
                     throw new Exception("Server returned HTTP " + connection.getResponseCode()
-                            + " " + connection.getResponseMessage());
+                            + " " + connection.getResponseMessage() + " after " + redirects + " redirects.");
                 }
 
                 int fileLength = connection.getContentLength();

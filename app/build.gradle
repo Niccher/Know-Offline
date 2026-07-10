@@ -4,6 +4,13 @@ plugins {
 }
 
 android {
+    // Load secrets from local.properties (git-ignored) into BuildConfig
+    def localProps = new Properties()
+    def localPropsFile = rootProject.file("local.properties")
+    if (localPropsFile.exists()) {
+        localProps.load(new FileInputStream(localPropsFile))
+    }
+
     namespace = "com.niccher.knowoffline"
 
     // Set to a clean, stable compile SDK to resolve version mismatches
@@ -20,7 +27,14 @@ android {
     }
 
     buildTypes {
+        debug {
+            buildConfigField "String", "HF_TOKEN", "\"${localProps.getProperty('hf.token', '')}\""
+            buildConfigField "String", "KAGGLE_TOKEN", "\"${localProps.getProperty('kaggle.token', '')}\""
+        }
         release {
+            // Token intentionally blank in release — see TokenConfig.java
+            buildConfigField "String", "HF_TOKEN", "\"\""
+            buildConfigField "String", "KAGGLE_TOKEN", "\"\""
             optimization {
                 enable = false
             }
@@ -33,8 +47,8 @@ android {
     }
 
     buildFeatures {
-        // Disabled compose feature flags completely
         compose = false
+        buildConfig = true   // Required for BuildConfig.HF_TOKEN
     }
 }
 
@@ -49,7 +63,7 @@ dependencies {
     implementation("com.google.android.material:material:1.11.0")
     
     // MediaPipe for Local LLM Inference
-    implementation("com.google.mediapipe:tasks-genai:0.10.14")
+    implementation("com.google.mediapipe:tasks-genai:0.10.35")
 
     def room_version = "2.6.1"
     implementation("androidx.room:room-runtime:$room_version")

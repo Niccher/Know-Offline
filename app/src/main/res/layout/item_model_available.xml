@@ -71,6 +71,38 @@
             android:max="100"
             android:progress="0"
             android:progressTint="@color/dark_accent"/>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginTop="6dp">
+
+            <Button
+                android:id="@+id/btn_pause_resume"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:text="Pause"
+                android:textSize="11sp"
+                android:textAllCaps="false"
+                android:textColor="@color/dark_bg"
+                android:backgroundTint="@color/dark_primary"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:layout_marginEnd="8dp"/>
+
+            <Button
+                android:id="@+id/btn_cancel"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:text="Cancel"
+                android:textSize="11sp"
+                android:textAllCaps="false"
+                android:textColor="@color/dark_text_primary"
+                android:backgroundTint="@color/dark_surface"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"/>
+        </LinearLayout>
     </LinearLayout>
 
 </LinearLayout>
