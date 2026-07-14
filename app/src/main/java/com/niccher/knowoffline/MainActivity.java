@@ -1,7 +1,11 @@
 package com.niccher.knowoffline;
 
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -9,10 +13,14 @@ import android.view.MenuItem;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.PickVisualMediaRequest;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.ActionBarDrawerToggle;
 import androidx.appcompat.app.AppCompatActivity;
@@ -28,6 +36,9 @@ import com.niccher.knowoffline.db.AppDatabase;
 import com.niccher.knowoffline.db.ChatMessageEntity;
 import com.niccher.knowoffline.db.ChatSession;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -39,14 +50,28 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     private DrawerLayout drawerLayout;
     private LinearLayout layoutWelcome;
+    private LinearLayout layoutImagePreview;
     private RecyclerView recyclerChat;
     private EditText inputMessage;
     private ImageButton btnSend;
+    private ImageButton btnAttachImage;
+    private ImageButton btnRemoveImage;
+    private ImageView imgPreview;
     private TextView txtWelcomeModel;
+    private com.google.android.material.button.MaterialButton btnChangeModel;
 
     private ChatAdapter chatAdapter;
     private List<ChatMessage> messageList;
     private final Handler streamingHandler = new Handler(Looper.getMainLooper());
+    
+    private String selectedImagePath = null;
+    
+    private final ActivityResultLauncher<PickVisualMediaRequest> pickMedia =
+            registerForActivityResult(new ActivityResultContracts.PickVisualMedia(), uri -> {
+                if (uri != null) {
+                    saveImageToLocal(uri);
+                }
+            });
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -73,11 +98,16 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         navView.setNavigationItemSelectedListener(this);
 
         // Views
-        layoutWelcome   = findViewById(R.id.layout_welcome);
-        recyclerChat    = findViewById(R.id.recycler_chat);
-        inputMessage    = findViewById(R.id.input_message);
-        btnSend         = findViewById(R.id.btn_send);
-        txtWelcomeModel = findViewById(R.id.txt_welcome_model);
+        layoutWelcome      = findViewById(R.id.layout_welcome);
+        layoutImagePreview = findViewById(R.id.layout_image_preview);
+        recyclerChat       = findViewById(R.id.recycler_chat);
+        inputMessage       = findViewById(R.id.input_message);
+        btnSend            = findViewById(R.id.btn_send);
+        btnAttachImage     = findViewById(R.id.btn_attach_image);
+        btnRemoveImage     = findViewById(R.id.btn_remove_image);
+        imgPreview         = findViewById(R.id.img_preview);
+        txtWelcomeModel    = findViewById(R.id.txt_welcome_model);
+        btnChangeModel     = findViewById(R.id.btn_change_model);
 
         // Chat RecyclerView
         messageList = new ArrayList<>();
@@ -89,13 +119,70 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
         btnSend.setOnClickListener(v -> {
             String text = inputMessage.getText().toString().trim();
-            if (!text.isEmpty()) sendMessage(text);
+            if (!text.isEmpty() || selectedImagePath != null) {
+                if (selectedImagePath != null && !isCurrentModelMultimodal()) {
+                    Toast.makeText(this, "The active model cannot process images. Please select a Vision Language Model (VLM).", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                sendMessage(text, selectedImagePath);
+                selectedImagePath = null;
+                layoutImagePreview.setVisibility(View.GONE);
+            }
         });
+        
+        btnAttachImage.setOnClickListener(v -> {
+            pickMedia.launch(new PickVisualMediaRequest.Builder()
+                .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE)
+                .build());
+        });
+        
+        btnRemoveImage.setOnClickListener(v -> {
+            selectedImagePath = null;
+            layoutImagePreview.setVisibility(View.GONE);
+        });
+
+        btnChangeModel.setOnClickListener(v -> showModelPickerDialog());
 
         // Database
         db = AppDatabase.getDatabase(this);
 
         handleIntent(getIntent());
+    }
+    
+    private void saveImageToLocal(Uri uri) {
+        try {
+            InputStream in = getContentResolver().openInputStream(uri);
+            File outDir = new File(getFilesDir(), "chat_images");
+            if (!outDir.exists()) outDir.mkdirs();
+            File outFile = new File(outDir, "img_" + System.currentTimeMillis() + ".jpg");
+            FileOutputStream out = new FileOutputStream(outFile);
+            byte[] buffer = new byte[4096];
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                out.write(buffer, 0, read);
+            }
+            in.close();
+            out.flush();
+            out.close();
+            
+            selectedImagePath = outFile.getAbsolutePath();
+            layoutImagePreview.setVisibility(View.VISIBLE);
+            imgPreview.setImageURI(Uri.fromFile(outFile));
+        } catch (Exception e) {
+            Toast.makeText(this, "Failed to load image", Toast.LENGTH_SHORT).show();
+        }
+    }
+    
+    private boolean isCurrentModelMultimodal() {
+        SharedPreferences prefs = getSharedPreferences("KnowOfflinePrefs", MODE_PRIVATE);
+        String activeModelName = prefs.getString("activeModel", null);
+        if (activeModelName == null) return false;
+        for (ModelInfo info : ModelInfo.all()) {
+            if (info.displayName.equals(activeModelName)) {
+                return info.isMultimodal;
+            }
+        }
+        return false;
     }
 
     @Override
@@ -116,6 +203,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         txtWelcomeModel.setText(activeModel != null
                 ? "⚙  Active: " + activeModel
                 : "⚙  No model selected — go to Models to download one");
+        // Sync Change Model button label
+        updateModelButtonLabel(activeModel);
 
         if (!modelFilePath.isEmpty()) {
             LLMInferenceManager llmMgr = LLMInferenceManager.getInstance();
@@ -137,6 +226,79 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                 });
             }
         }
+    }
+
+    private void updateModelButtonLabel(String activeModel) {
+        if (btnChangeModel == null) return;
+        if (activeModel != null) {
+            // Trim long model names for the small button
+            String label = activeModel.length() > 22
+                    ? activeModel.substring(0, 22) + "…" : activeModel;
+            btnChangeModel.setText(label);
+        } else {
+            btnChangeModel.setText("No model");
+        }
+    }
+
+    private void showModelPickerDialog() {
+        // Collect only downloaded models
+        java.util.List<String> names = new java.util.ArrayList<>();
+        java.util.List<ModelInfo> downloaded = new java.util.ArrayList<>();
+        for (ModelInfo m : ModelInfo.all()) {
+            java.io.File found = findDownloadedModelFile(m);
+            if (found != null) {
+                downloaded.add(m);
+                names.add((m.isMultimodal ? "\uD83D\uDDBC\uFE0F " : "\uD83D\uDCAC ") + m.displayName);
+            }
+        }
+        if (names.isEmpty()) {
+            new AlertDialog.Builder(this)
+                    .setTitle("No Models Downloaded")
+                    .setMessage("No models are downloaded yet. Go to Models in the menu to download one.")
+                    .setPositiveButton("Open Models", (d, w) -> startActivity(new Intent(this, ModelsActivity.class)))
+                    .setNegativeButton("Cancel", null)
+                    .show();
+            return;
+        }
+        String[] items = names.toArray(new String[0]);
+        new AlertDialog.Builder(this)
+                .setTitle("Switch Model")
+                .setItems(items, (dialog, which) -> {
+                    ModelInfo selected = downloaded.get(which);
+                    java.io.File file = findDownloadedModelFile(selected);
+                    if (file == null) return;
+                    SharedPreferences.Editor ed = getSharedPreferences("KnowOfflinePrefs", MODE_PRIVATE).edit();
+                    ed.putString("activeModel",        selected.displayName);
+                    ed.putString("modelFilePath",      file.getAbsolutePath());
+                    ed.putBoolean("isModelDownloaded", true);
+                    ed.apply();
+                    updateModelButtonLabel(selected.displayName);
+                    txtWelcomeModel.setText("⚙  Active: " + selected.displayName);
+                    Toast.makeText(this, "Switching to " + selected.displayName + "…", Toast.LENGTH_SHORT).show();
+                    LLMInferenceManager.getInstance().initializeAsync(this, file.getAbsolutePath(),
+                            new LLMInferenceManager.InitializationListener() {
+                                @Override public void onSuccess() {
+                                    Toast.makeText(MainActivity.this, "✓ Model ready", Toast.LENGTH_SHORT).show();
+                                }
+                                @Override public void onError(Exception e) {
+                                    Toast.makeText(MainActivity.this, "Load error: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                                }
+                            });
+                })
+                .setNegativeButton("Manage Models", (d, w) -> startActivity(new Intent(this, ModelsActivity.class)))
+                .show();
+    }
+
+    private java.io.File findDownloadedModelFile(ModelInfo model) {
+        String slug = model.hfRepoId.replace("/", "_");
+        java.io.File dir = getFilesDir();
+        if (dir == null || !dir.exists()) return null;
+        java.io.File[] files = dir.listFiles();
+        if (files == null) return null;
+        for (java.io.File f : files) {
+            if (f.getName().startsWith(slug) && f.length() > 0) return f;
+        }
+        return null;
     }
 
     private void handleIntent(Intent intent) {
@@ -183,7 +345,9 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             runOnUiThread(() -> {
                 messageList.clear();
                 for (ChatMessageEntity m : msgs) {
-                    messageList.add(new ChatMessage(m.text, m.type, m.timestamp));
+                    ChatMessage msg = new ChatMessage(m.text, m.type, m.timestamp);
+                    msg.setImagePath(m.imagePath);
+                    messageList.add(msg);
                 }
                 chatAdapter.notifyDataSetChanged();
                 if (messageList.isEmpty()) {
@@ -209,19 +373,20 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     // ────────────────────── Messaging ──────────────────────
 
-    private void sendMessage(String userText) {
+    private void sendMessage(String userText, String imagePath) {
         if (layoutWelcome.getVisibility() == View.VISIBLE) {
             layoutWelcome.setVisibility(View.GONE);
             recyclerChat.setVisibility(View.VISIBLE);
         }
 
         ChatMessage userMessage = new ChatMessage(userText, ChatMessage.TYPE_USER);
+        userMessage.setImagePath(imagePath);
         messageList.add(userMessage);
         chatAdapter.notifyItemInserted(messageList.size() - 1);
         recyclerChat.smoothScrollToPosition(messageList.size() - 1);
         inputMessage.setText("");
         saveMessageToDb(userMessage);
-        generateLocalModelResponse(userText);
+        generateLocalModelResponse(userText, imagePath);
     }
 
     private void saveMessageToDb(ChatMessage msg) {
@@ -230,6 +395,9 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                 String title = msg.getMessage().length() > 30
                         ? msg.getMessage().substring(0, 30) + "…"
                         : msg.getMessage();
+                if (title.isEmpty() && msg.getImagePath() != null) {
+                    title = "Image Request";
+                }
                 SharedPreferences prefs = getSharedPreferences("KnowOfflinePrefs", MODE_PRIVATE);
                 String activeModel = prefs.getString("activeModel", "Unknown Model");
                 ChatSession session = new ChatSession(title, System.currentTimeMillis(), activeModel);
@@ -237,11 +405,12 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             }
             ChatMessageEntity entity = new ChatMessageEntity(
                     currentSessionId, msg.getMessage(), msg.getType(), msg.getTimestamp());
+            entity.imagePath = msg.getImagePath();
             db.chatDao().insertMessage(entity);
         }).start();
     }
 
-    private void generateLocalModelResponse(String userPrompt) {
+    private void generateLocalModelResponse(String userPrompt, String imagePath) {
         final ChatMessage aiMsg = new ChatMessage("Thinking…", ChatMessage.TYPE_AI);
         messageList.add(aiMsg);
         final int idx = messageList.size() - 1;
@@ -253,8 +422,13 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         String fullPrompt = systemPrompt + "\nUser: " + userPrompt + "\nAssistant:";
 
         final long startTimeMs = System.currentTimeMillis();
+        
+        Bitmap bitmap = null;
+        if (imagePath != null) {
+            bitmap = BitmapFactory.decodeFile(imagePath);
+        }
 
-        LLMInferenceManager.getInstance().generateAsync(fullPrompt, new LLMInferenceManager.GenerateListener() {
+        LLMInferenceManager.getInstance().generateAsync(fullPrompt, bitmap, new LLMInferenceManager.GenerateListener() {
             final StringBuilder sb = new StringBuilder();
             int tokenCount = 0;
 
