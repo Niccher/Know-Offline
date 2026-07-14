@@ -23,11 +23,13 @@ public class ChatMessageEntity {
     public String text;
     public int type; // 1 for User, 2 for AI
     public long timestamp;
+    public String imagePath;
 
     public ChatMessageEntity(long sessionId, String text, int type, long timestamp) {
         this.sessionId = sessionId;
         this.text = text;
         this.type = type;
         this.timestamp = timestamp;
+        this.imagePath = null;
     }
 }

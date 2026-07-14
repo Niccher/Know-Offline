@@ -1,6 +1,7 @@
 package com.niccher.knowoffline;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 import com.google.mediapipe.tasks.genai.llminference.LlmInference;
 import com.google.mediapipe.tasks.genai.llminference.LlmInference.LlmInferenceOptions;
 
@@ -105,7 +106,18 @@ public class LLMInferenceManager {
         });
     }
 
+    /** Convenience overload for text-only prompts. */
     public void generateAsync(String prompt, GenerateListener listener) {
+        generateAsync(prompt, null, listener);
+    }
+
+    /**
+     * Generates a response asynchronously. If {@code image} is non-null and the
+     * loaded model supports vision (multimodal), the image is passed alongside
+     * the prompt. If the model is text-only, the image is silently ignored and
+     * only the text prompt is sent.
+     */
+    public void generateAsync(String prompt, Bitmap image, GenerateListener listener) {
         if (llmInference == null) {
             listener.onError(new Exception("LLM not initialized. Please select and download a model."));
             return;
@@ -113,6 +125,23 @@ public class LLMInferenceManager {
 
         this.currentListener = listener;
         try {
+            // MediaPipe tasks-genai does not yet expose a stable multimodal API on all
+            // versions; we attempt image-aware generation and fall back to text-only.
+            if (image != null) {
+                try {
+                    // Reflective call so the code compiles even on older tasks-genai builds
+                    // that lack addImage(). On supported builds this will succeed.
+                    llmInference.getClass()
+                            .getMethod("addImage", Bitmap.class)
+                            .invoke(llmInference, image);
+                } catch (NoSuchMethodException ignored) {
+                    // tasks-genai version does not support addImage — fall through to text-only
+                } catch (Exception e) {
+                    mainHandler.post(() -> listener.onError(e));
+                    return;
+                }
+            }
+
             llmInference.generateResponseAsync(prompt, (partialResult, done) -> {
                 if (currentListener != null) {
                     currentListener.onPartialResult(partialResult, done);

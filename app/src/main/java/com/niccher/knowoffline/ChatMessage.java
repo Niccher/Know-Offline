@@ -8,12 +8,14 @@ public class ChatMessage {
     private final int type;
     private long timestamp;
     private String metadata; // e.g. "⚡ 3.2 s · 48 tok/s"
+    private String imagePath;
 
     public ChatMessage(String message, int type) {
         this.message = message;
         this.type = type;
         this.timestamp = System.currentTimeMillis();
         this.metadata = null;
+        this.imagePath = null;
     }
 
     public ChatMessage(String message, int type, long timestamp) {
@@ -21,6 +23,7 @@ public class ChatMessage {
         this.type = type;
         this.timestamp = timestamp;
         this.metadata = null;
+        this.imagePath = null;
     }
 
     public void setMessage(String message) {
@@ -49,5 +52,13 @@ public class ChatMessage {
 
     public String getMetadata() {
         return metadata;
+    }
+
+    public void setImagePath(String imagePath) {
+        this.imagePath = imagePath;
+    }
+
+    public String getImagePath() {
+        return imagePath;
     }
 }

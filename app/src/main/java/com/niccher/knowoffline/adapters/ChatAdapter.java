@@ -3,6 +3,9 @@ package com.niccher.knowoffline.adapters;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ImageView;
+import android.net.Uri;
+import java.io.File;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
@@ -60,6 +63,13 @@ public class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             userHolder.txtUserMessage.setText(message.getMessage());
             userHolder.txtUserTime.setText(timeString);
 
+            if (message.getImagePath() != null) {
+                userHolder.imgUserAttachment.setVisibility(View.VISIBLE);
+                userHolder.imgUserAttachment.setImageURI(Uri.fromFile(new File(message.getImagePath())));
+            } else {
+                userHolder.imgUserAttachment.setVisibility(View.GONE);
+            }
+
         } else if (holder instanceof AiViewHolder) {
             AiViewHolder aiHolder = (AiViewHolder) holder;
             aiHolder.txtAiMessage.setText(message.getMessage());
@@ -86,11 +96,13 @@ public class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     static class UserViewHolder extends RecyclerView.ViewHolder {
         TextView txtUserMessage;
         TextView txtUserTime;
+        ImageView imgUserAttachment;
 
         UserViewHolder(View itemView) {
             super(itemView);
-            txtUserMessage = itemView.findViewById(R.id.txt_user_message);
-            txtUserTime    = itemView.findViewById(R.id.txt_user_time);
+            txtUserMessage    = itemView.findViewById(R.id.txt_user_message);
+            txtUserTime       = itemView.findViewById(R.id.txt_user_time);
+            imgUserAttachment = itemView.findViewById(R.id.img_user_attachment);
         }
     }
 
