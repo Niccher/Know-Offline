@@ -12,45 +12,123 @@
         android:background="#131314"
         android:theme="@style/ThemeOverlay.AppCompat.Dark.ActionBar" />
 
-    <LinearLayout
+    <ScrollView
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:orientation="vertical"
-        android:padding="32dp"
-        android:gravity="center">
-
-        <ImageView
-            android:layout_width="100dp"
-            android:layout_height="100dp"
-            android:src="@mipmap/ic_launcher_round"
-            android:contentDescription="App Icon" />
-
-        <TextView
-            android:layout_width="wrap_content"
+        android:fillViewport="true">
+        
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Know Offline"
-            android:textColor="#D1E4FF"
-            android:textSize="28sp"
-            android:textStyle="bold"
-            android:layout_marginTop="16dp"/>
+            android:orientation="vertical"
+            android:padding="32dp"
+            android:gravity="center_horizontal">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Version 1.0.0"
-            android:textColor="#8E918F"
-            android:textSize="14sp"
-            android:layout_marginTop="8dp"/>
-            
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="A local, fully offline clone of modern AI chat experiences."
-            android:textColor="#C4C7C5"
-            android:textSize="16sp"
-            android:textAlignment="center"
-            android:layout_marginTop="24dp"/>
+            <ImageView
+                android:layout_width="100dp"
+                android:layout_height="100dp"
+                android:src="@mipmap/ic_launcher_round"
+                android:contentDescription="App Icon" />
 
-    </LinearLayout>
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Know Offline"
+                android:textColor="#D1E4FF"
+                android:textSize="28sp"
+                android:textStyle="bold"
+                android:layout_marginTop="16dp"/>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Version 1.0.0"
+                android:textColor="#8E918F"
+                android:textSize="14sp"
+                android:layout_marginTop="4dp"/>
+                
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="A local, fully offline clone of modern AI chat experiences."
+                android:textColor="#C4C7C5"
+                android:textSize="16sp"
+                android:textAlignment="center"
+                android:layout_marginTop="24dp"/>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="24dp"
+                android:layout_marginBottom="24dp"
+                android:background="#333333" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="How it Works"
+                android:textColor="#D1E4FF"
+                android:textSize="18sp"
+                android:textStyle="bold"
+                android:layout_marginBottom="8dp"/>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Know Offline downloads highly compressed Large Language Models directly to your device storage. Once downloaded, all AI inference processing happens locally using your device's CPU, requiring zero internet connection. This guarantees complete privacy and ultra-low latency."
+                android:textColor="#C4C7C5"
+                android:textSize="14sp"
+                android:lineSpacingExtra="4dp"/>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="24dp"
+                android:layout_marginBottom="24dp"
+                android:background="#333333" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Libraries Used"
+                android:textColor="#D1E4FF"
+                android:textSize="18sp"
+                android:textStyle="bold"
+                android:layout_marginBottom="8dp"/>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="• Google MediaPipe (tasks-genai) - Local AI inference engine.\n• Android Room Database - Offline chat history persistence.\n• Material Design Components - UI System."
+                android:textColor="#C4C7C5"
+                android:textSize="14sp"
+                android:lineSpacingExtra="4dp"/>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="24dp"
+                android:layout_marginBottom="24dp"
+                android:background="#333333" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Metadata"
+                android:textColor="#D1E4FF"
+                android:textSize="18sp"
+                android:textStyle="bold"
+                android:layout_marginBottom="8dp"/>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Developer: Niccher\nTarget SDK: 34\nMinimum SDK: 31\nArchitecture: Clean Architecture + MVVM"
+                android:textColor="#C4C7C5"
+                android:textSize="14sp"
+                android:lineSpacingExtra="4dp"/>
+                
+        </LinearLayout>
+    </ScrollView>
 
 </LinearLayout>

@@ -4,35 +4,37 @@
 [![Platform](https://img.shields.io/badge/platform-Android-3DDC84.svg)]()
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)]()
 
-> A modern productivity app for tracking daily habits.
+> An offline, private, ChatGPT/Gemini-like AI assistant running locally on your device.
 
 ## About the App & How It Works
-Know Offline is designed to help users build and maintain positive routines through consistent habit tracking. The application leverages a robust **MVVM (Model-View-ViewModel) architecture** combined with **Clean Architecture** principles. This ensures a clear separation of concerns, scalability, and testability. 
+Know Offline is a fully functional, ChatGPT/Gemini/DeepSeek-like conversational AI assistant that runs **entirely offline** on your Android device. Once you download your preferred AI model (e.g., Llama, Gemma, Phi, Qwen, or SmolLM), the app performs all AI inference locally. **A data connection is only required during the initial model download.** After that, you can chat with the AI anywhere, anytime, with zero internet connection, guaranteeing absolute privacy and no server-side tracking.
 
-Data flows unidirectionally from the UI layer to the ViewModels, which interact with domain use cases and repositories to fetch or persist data locally or remotely. State is observed reactively using Kotlin Flows, ensuring the UI remains perfectly in sync with the underlying data state.
+The application leverages a robust **MVVM (Model-View-ViewModel) architecture** combined with **Clean Architecture** principles. Data flows unidirectionally from the UI layer to the ViewModels, and state is observed reactively using Kotlin Flows, ensuring the chat interface remains perfectly in sync with the local AI engine.
 
 ## Key Features
-- **Real-time syncing**: Automatically synchronizes your habits across multiple devices instantly.
-- **Offline support**: Create, update, and manage habits seamlessly without an active internet connection.
+- **ChatGPT-like Experience**: A familiar, intuitive chat interface for interacting with advanced Large Language Models.
+- **100% Offline AI**: Chat completely offline. No data is sent to the cloud, ensuring maximum privacy.
+- **Downloadable Models**: Choose from a variety of models (Ungated/Gated) to balance speed, size, and reasoning capability.
 - **Dark mode**: A beautifully crafted dark theme for comfortable nighttime usage and battery saving.
-- **Habit analytics charts**: Detailed visual insights and statistics to track your progress over time.
 
 ## Tech Stack & Dependencies
-Know Offline is built entirely with modern Android development tools and libraries:
+Know Offline is built using robust, reliable Android development patterns and libraries:
 
+- **Language:**
+  - **Java 11**: The core application logic is written purely in Java, ensuring broad compatibility and straightforward syntax.
 - **UI/UX:**
-  - **Jetpack Compose**: Declarative UI toolkit for building native Android interfaces efficiently and beautifully.
-  - **Coil**: Fast, lightweight image loading backed by Kotlin Coroutines.
-- **Asynchronous Programming:**
-  - **Kotlin Coroutines & Flow**: For robust, non-blocking asynchronous data streams and background processing.
-- **Networking:**
-  - **Retrofit**: Type-safe HTTP client for effortless and clean network requests.
+  - **XML Layouts & Material Design**: Traditional, highly optimized Android XML layouts combined with standard Material Components.
+  - **RecyclerView**: For highly efficient, scrollable chat history rendering.
+- **AI / Machine Learning:**
+  - **MediaPipe LLM Inference API**: Powering the local AI engine (`tasks-genai`) to run Large Language Models natively and efficiently on-device.
+- **Asynchronous Programming & Services:**
+  - **Foreground Services & LocalBroadcastManager**: Used for reliable, uninterrupted background model downloads and cross-component communication.
 - **Dependency Injection:**
-  - **Hilt**: Simplifies dependency injection across the application, reducing boilerplate.
+  - **Manual / Singleton Pattern**: Avoiding heavy frameworks like Hilt or Dagger to keep the app extremely lightweight.
 - **Local Storage:**
-  - **Room Database**: Provides an abstraction layer over SQLite for robust and safe local data persistence.
+  - **Room Database**: Provides an abstraction layer over SQLite for robust and safe local data persistence of chat history.
 
-*Target SDK: 34 | Min SDK: 24*
+*Target SDK: 34 | Min SDK: 31*
 
 ## Getting Started & Prerequisites
 
