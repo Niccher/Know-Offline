@@ -36,33 +36,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="32dp"
         android:orientation="vertical">
-
-        <RadioButton
-            android:id="@+id/radioGemma"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Google Gemma 2B IT (~1.4GB)"
-            android:textColor="@color/dark_text_primary"
-            android:buttonTint="@color/dark_accent"
-            android:padding="8dp" />
-
-        <RadioButton
-            android:id="@+id/radioPhi2"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Microsoft Phi-2 (~2.8GB)"
-            android:textColor="@color/dark_text_primary"
-            android:buttonTint="@color/dark_accent"
-            android:padding="8dp" />
-            
-        <RadioButton
-            android:id="@+id/radioFalcon"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="TII Falcon 1B (~1.2GB)"
-            android:textColor="@color/dark_text_primary"
-            android:buttonTint="@color/dark_accent"
-            android:padding="8dp" />
+        <!-- RadioButtons will be added dynamically here -->
     </RadioGroup>
 
     <Button
@@ -74,6 +48,16 @@
         style="@style/AppButton"
         android:backgroundTint="@color/dark_primary"
         android:textColor="@color/dark_bg" />
+
+    <Button
+        android:id="@+id/btnSkipOnboarding"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:layout_marginTop="16dp"
+        android:text="Skip for now"
+        style="@style/AppButton"
+        android:backgroundTint="@android:color/transparent"
+        android:textColor="@color/dark_text_primary" />
 
     <LinearLayout
         android:id="@+id/layoutProgress"

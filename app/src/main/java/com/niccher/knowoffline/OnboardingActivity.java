@@ -1,19 +1,27 @@
 package com.niccher.knowoffline;
 
+import android.Manifest;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.os.Build;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
+import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 
 import java.io.File;
 
@@ -21,13 +29,69 @@ public class OnboardingActivity extends AppCompatActivity {
 
     private RadioGroup radioGroupModels;
     private Button btnDownloadModel;
+    private Button btnSkipOnboarding;
     private LinearLayout layoutProgress;
     private TextView txtProgressState;
     private ProgressBar progressBarModel;
     private Button btnStartChatting;
 
-    private Handler downloadHandler = new Handler(Looper.getMainLooper());
-    private int progressStatus = 0;
+    private String downloadingModelRepoId = null;
+
+    private final BroadcastReceiver downloadReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context ctx, Intent intent) {
+            String action = intent.getAction();
+            if (action == null) return;
+
+            switch (action) {
+                case DownloadService.ACTION_PROGRESS: {
+                    int pct = intent.getIntExtra(DownloadService.EXTRA_PCT, 0);
+                    String text = intent.getStringExtra(DownloadService.EXTRA_TEXT);
+                    progressBarModel.setProgress(pct);
+                    txtProgressState.setText("Downloading: " + text);
+                    break;
+                }
+                case DownloadService.ACTION_COMPLETE: {
+                    String path = intent.getStringExtra(DownloadService.EXTRA_FILE_PATH);
+                    String repoId = intent.getStringExtra(DownloadService.EXTRA_REPO_ID);
+                    
+                    txtProgressState.setText("Download Complete!");
+                    btnStartChatting.setVisibility(View.VISIBLE);
+                    
+                    SharedPreferences.Editor editor = getSharedPreferences("KnowOfflinePrefs", MODE_PRIVATE).edit();
+                    editor.putString("modelFilePath", path);
+                    editor.putBoolean("isModelDownloaded", true);
+                    for (ModelInfo m : ModelInfo.all()) {
+                        if (m.hfRepoId.equals(repoId)) {
+                            editor.putString("activeModel", m.displayName);
+                            break;
+                        }
+                    }
+                    editor.apply();
+                    break;
+                }
+                case DownloadService.ACTION_ERROR: {
+                    String err = intent.getStringExtra(DownloadService.EXTRA_ERROR);
+                    txtProgressState.setText("Download Failed: " + err);
+                    btnDownloadModel.setEnabled(true);
+                    radioGroupModels.setEnabled(true);
+                    for(int i = 0; i < radioGroupModels.getChildCount(); i++){
+                        radioGroupModels.getChildAt(i).setEnabled(true);
+                    }
+                    break;
+                }
+                case DownloadService.ACTION_CANCELLED: {
+                    txtProgressState.setText("Download Cancelled.");
+                    btnDownloadModel.setEnabled(true);
+                    radioGroupModels.setEnabled(true);
+                    for(int i = 0; i < radioGroupModels.getChildCount(); i++){
+                        radioGroupModels.getChildAt(i).setEnabled(true);
+                    }
+                    break;
+                }
+            }
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -37,29 +101,92 @@ public class OnboardingActivity extends AppCompatActivity {
         // Check if user has already completed onboarding
         SharedPreferences prefs = getSharedPreferences("KnowOfflinePrefs", MODE_PRIVATE);
         boolean isModelDownloaded = prefs.getBoolean("isModelDownloaded", false);
-        if (isModelDownloaded) {
+        boolean onboardingSkipped = prefs.getBoolean("onboardingSkipped", false);
+        if (isModelDownloaded || onboardingSkipped) {
             startMainActivity();
             return;
         }
 
         setContentView(R.layout.activity_onboarding);
 
+        // Request notifications permission for DownloadService
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.POST_NOTIFICATIONS}, 101);
+            }
+        }
+
         radioGroupModels = findViewById(R.id.radioGroupModels);
         btnDownloadModel = findViewById(R.id.btnDownloadModel);
+        btnSkipOnboarding = findViewById(R.id.btnSkipOnboarding);
         layoutProgress = findViewById(R.id.layoutProgress);
         txtProgressState = findViewById(R.id.txtProgressState);
         progressBarModel = findViewById(R.id.progressBarModel);
         btnStartChatting = findViewById(R.id.btnStartChatting);
 
+        // Populate dynamic radio buttons with ungated models
+        int idCounter = 1000;
+        for (ModelInfo model : ModelInfo.all()) {
+            if (!model.gated) {
+                RadioButton rb = new RadioButton(this);
+                rb.setId(idCounter++);
+                rb.setText(model.displayName + " (" + model.sizeLabel + ")");
+                rb.setTextColor(ContextCompat.getColor(this, R.color.dark_text_primary));
+                // Optional: rb.setButtonTintList(...) if you want specific styling
+                rb.setPadding(0, 16, 0, 16);
+                rb.setTag(model);
+                radioGroupModels.addView(rb);
+            }
+        }
+
+        btnSkipOnboarding.setOnClickListener(v -> {
+            SharedPreferences.Editor editor = getSharedPreferences("KnowOfflinePrefs", MODE_PRIVATE).edit();
+            editor.putBoolean("onboardingSkipped", true);
+            editor.apply();
+            startMainActivity();
+        });
+
         btnDownloadModel.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (radioGroupModels.getCheckedRadioButtonId() == -1) {
+                int selectedId = radioGroupModels.getCheckedRadioButtonId();
+                if (selectedId == -1) {
                     Toast.makeText(OnboardingActivity.this, "Please select a model first.", Toast.LENGTH_SHORT).show();
                     return;
                 }
 
-                // Start real download
+                RadioButton selectedRb = findViewById(selectedId);
+                ModelInfo selectedModel = (ModelInfo) selectedRb.getTag();
+
+                // Check if already downloaded
+                String slug = selectedModel.hfRepoId.replace("/", "_");
+                File dir = getFilesDir();
+                File existingFile = null;
+                if (dir != null && dir.exists()) {
+                    File[] files = dir.listFiles();
+                    if (files != null) {
+                        for (File f : files) {
+                            if (f.getName().startsWith(slug) && f.length() > 0) {
+                                existingFile = f;
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                if (existingFile != null) {
+                    txtProgressState.setText("Model already downloaded!");
+                    progressBarModel.setProgress(100);
+                    btnStartChatting.setVisibility(View.VISIBLE);
+                    
+                    SharedPreferences.Editor editor = getSharedPreferences("KnowOfflinePrefs", MODE_PRIVATE).edit();
+                    editor.putString("modelFilePath", existingFile.getAbsolutePath());
+                    editor.putString("activeModel", selectedModel.displayName);
+                    editor.putBoolean("isModelDownloaded", true);
+                    editor.apply();
+                    return;
+                }
+
                 btnDownloadModel.setEnabled(false);
                 radioGroupModels.setEnabled(false);
                 for(int i = 0; i < radioGroupModels.getChildCount(); i++){
@@ -67,84 +194,49 @@ public class OnboardingActivity extends AppCompatActivity {
                 }
                 
                 layoutProgress.setVisibility(View.VISIBLE);
-                
-                String url = "";
-                String modelFileName = "";
-                int selectedId = radioGroupModels.getCheckedRadioButtonId();
-                if (selectedId == R.id.radioGemma) {
-                    url = "https://storage.googleapis.com/mediapipe-models/llm_inference/gemma_2b_it/cpu/1/gemma_2b_it_cpu_int8.bin";
-                    modelFileName = "gemma_2b_it_cpu_int8.bin";
-                } else if (selectedId == R.id.radioPhi2) {
-                    url = "https://storage.googleapis.com/mediapipe-models/llm_inference/phi_2/cpu/1/phi_2_cpu_int8.bin";
-                    modelFileName = "phi_2_cpu_int8.bin";
-                } else if (selectedId == R.id.radioFalcon) {
-                    url = "https://storage.googleapis.com/mediapipe-models/llm_inference/falcon_1b/cpu/1/falcon_1b_cpu_int8.bin";
-                    modelFileName = "falcon_1b_cpu_int8.bin";
+                progressBarModel.setProgress(0);
+                txtProgressState.setText("Starting download...");
+
+                downloadingModelRepoId = selectedModel.hfRepoId;
+
+                Intent svcIntent = new Intent(OnboardingActivity.this, DownloadService.class);
+                svcIntent.setAction(DownloadService.CMD_START);
+                svcIntent.putExtra(DownloadService.EXTRA_MODEL_NAME, selectedModel.displayName);
+                svcIntent.putExtra(DownloadService.EXTRA_MODEL_HF_ID, selectedModel.hfRepoId);
+                svcIntent.putExtra(DownloadService.EXTRA_HF_TOKEN, TokenConfig.getHfToken());
+                svcIntent.putExtra(DownloadService.EXTRA_DEST_DIR, getFilesDir().getAbsolutePath());
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    startForegroundService(svcIntent);
+                } else {
+                    startService(svcIntent);
                 }
-
-                File destFile = new File(getFilesDir(), modelFileName);
-                if (destFile.exists() && destFile.length() > 0) {
-                    txtProgressState.setText("Model already downloaded!");
-                    progressBarModel.setProgress(100);
-                    btnStartChatting.setVisibility(View.VISIBLE);
-                    
-                    SharedPreferences.Editor editor = getSharedPreferences("KnowOfflinePrefs", MODE_PRIVATE).edit();
-                    editor.putString("modelFilePath", destFile.getAbsolutePath());
-                    editor.apply();
-                    return;
-                }
-
-                ModelDownloadManager.downloadModel(url, destFile, new ModelDownloadManager.DownloadListener() {
-                    @Override
-                    public void onProgress(int percentage) {
-                        progressBarModel.setProgress(percentage);
-                        txtProgressState.setText("Downloading Model: " + percentage + "%");
-                    }
-
-                    @Override
-                    public void onComplete(File file) {
-                        txtProgressState.setText("Download Complete!");
-                        btnStartChatting.setVisibility(View.VISIBLE);
-                        
-                        SharedPreferences.Editor editor = getSharedPreferences("KnowOfflinePrefs", MODE_PRIVATE).edit();
-                        editor.putString("modelFilePath", file.getAbsolutePath());
-                        editor.apply();
-                    }
-
-                    @Override
-                    public void onError(Exception e) {
-                        txtProgressState.setText("Download Failed: " + e.getMessage());
-                        btnDownloadModel.setEnabled(true);
-                        radioGroupModels.setEnabled(true);
-                        for(int i = 0; i < radioGroupModels.getChildCount(); i++){
-                            radioGroupModels.getChildAt(i).setEnabled(true);
-                        }
-                    }
-                });
             }
         });
 
-        btnStartChatting.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                // Save state
-                SharedPreferences.Editor editor = getSharedPreferences("KnowOfflinePrefs", MODE_PRIVATE).edit();
-                editor.putBoolean("isModelDownloaded", true);
-                
-                // Save the selected model name
-                int selectedId = radioGroupModels.getCheckedRadioButtonId();
-                if (selectedId == R.id.radioGemma) {
-                    editor.putString("activeModel", "Google Gemma 2B IT");
-                } else if (selectedId == R.id.radioPhi2) {
-                    editor.putString("activeModel", "Microsoft Phi-2");
-                } else if (selectedId == R.id.radioFalcon) {
-                    editor.putString("activeModel", "TII Falcon 1B");
-                }
-                editor.apply();
-
-                startMainActivity();
-            }
+        btnStartChatting.setOnClickListener(v -> {
+            SharedPreferences.Editor editor = getSharedPreferences("KnowOfflinePrefs", MODE_PRIVATE).edit();
+            editor.putBoolean("isModelDownloaded", true);
+            editor.apply();
+            startMainActivity();
         });
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        IntentFilter filter = new IntentFilter();
+        filter.addAction(DownloadService.ACTION_PROGRESS);
+        filter.addAction(DownloadService.ACTION_COMPLETE);
+        filter.addAction(DownloadService.ACTION_ERROR);
+        filter.addAction(DownloadService.ACTION_CANCELLED);
+        LocalBroadcastManager.getInstance(this).registerReceiver(downloadReceiver, filter);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        LocalBroadcastManager.getInstance(this).unregisterReceiver(downloadReceiver);
     }
 
     private void startMainActivity() {

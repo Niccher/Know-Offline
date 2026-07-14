@@ -23,10 +23,11 @@ public class ModelInfo {
     public final String sizeLabel;       // approximate, for UI only — actual size confirmed at resolve time
     public final String description;     // one-line description shown in drawer
     public final boolean gated;          // true if license acceptance is required on huggingface.co
+    public final boolean isMultimodal;   // true if model can process images
 
     public ModelInfo(String displayName, String hfRepoId, String fileNameHint,
                       String preferredExtension, String sizeLabel,
-                      String description, boolean gated) {
+                      String description, boolean gated, boolean isMultimodal) {
         this.displayName = displayName;
         this.hfRepoId = hfRepoId;
         this.fileNameHint = fileNameHint;
@@ -34,6 +35,7 @@ public class ModelInfo {
         this.sizeLabel = sizeLabel;
         this.description = description;
         this.gated = gated;
+        this.isMultimodal = isMultimodal;
     }
 
     /**
@@ -53,7 +55,7 @@ public class ModelInfo {
                 ".task",
                 "~0.4 GB",
                 "CPU — extremely light, fast, ungated model for Android",
-                false
+                false, false
             ),
             new ModelInfo(
                 "Qwen 2.5 1.5B IT (Ungated)",
@@ -62,7 +64,7 @@ public class ModelInfo {
                 ".task",
                 "~1.2 GB",
                 "CPU — balanced speed/smartness, ungated model for Android",
-                false
+                false, false
             ),
             new ModelInfo(
                 "DeepSeek R1 Distill Qwen 1.5B (Ungated)",
@@ -71,7 +73,7 @@ public class ModelInfo {
                 ".task",
                 "~1.8 GB",
                 "CPU — reasoning model, MIT licensed, ungated",
-                false
+                false, false
             ),
             new ModelInfo(
                 "SmolLM 135M Instruct (Ungated, test model)",
@@ -80,7 +82,16 @@ public class ModelInfo {
                 ".task",
                 "~0.1 GB",
                 "CPU — tiny, good for verifying pipeline (high hallucination)",
-                false
+                false, false
+            ),
+            new ModelInfo(
+                "PaliGemma 3B Mix 224 (Vision, Ungated)",
+                "google/paligemma-3b-mix-224",
+                "int4",
+                ".task",
+                "~2.0 GB",
+                "CPU/GPU — Multimodal VLM, supports processing images and text",
+                false, true
             ),
 
             // Gated — requires accepting license on huggingface.co first
@@ -91,7 +102,7 @@ public class ModelInfo {
                 ".task",
                 "~0.6 GB",
                 "CPU/GPU — Meta Llama 3.2 license required",
-                true
+                true, false
             ),
             new ModelInfo(
                 "Gemma 3 1B IT (Gated)",
@@ -100,7 +111,7 @@ public class ModelInfo {
                 ".task",
                 "~0.8 GB",
                 "CPU/GPU — Google Gemma 3 license required",
-                true
+                true, false
             ),
             new ModelInfo(
                 "Gemma 2 2B IT (Gated)",
@@ -109,7 +120,7 @@ public class ModelInfo {
                 ".task",
                 "~1.2 GB",
                 "CPU/GPU — Google Gemma 2 license required",
-                true
+                true, false
             ),
             new ModelInfo(
                 "Gemma 4 E2B IT (Gated, LiteRT-LM)",
@@ -118,7 +129,7 @@ public class ModelInfo {
                 ".litertlm",
                 "~1.8 GB",
                 "CPU — Gemma 4 license required",
-                true
+                true, false
             ),
         };
     }

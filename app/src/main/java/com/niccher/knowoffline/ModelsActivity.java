@@ -188,7 +188,8 @@ public class ModelsActivity extends AppCompatActivity {
                 .inflate(R.layout.item_model_downloaded, containerDownloaded, false);
 
         ((TextView) card.findViewById(R.id.txt_model_name)).setText(model.displayName);
-        ((TextView) card.findViewById(R.id.txt_model_size)).setText(formatSize(localFile.length()));
+        String multiModalIndicator = model.isMultimodal ? " · \uD83D\uDDBC\uFE0F Vision" : "";
+        ((TextView) card.findViewById(R.id.txt_model_size)).setText(formatSize(localFile.length()) + multiModalIndicator);
 
         boolean isActive = model.displayName.equals(activeModel);
         card.findViewById(R.id.txt_active_badge).setVisibility(isActive ? View.VISIBLE : View.GONE);
@@ -212,7 +213,8 @@ public class ModelsActivity extends AppCompatActivity {
 
         ((TextView) card.findViewById(R.id.txt_available_name)).setText(model.displayName);
         TextView sizeView = card.findViewById(R.id.txt_available_size);
-        sizeView.setText(model.sizeLabel + " · " + (model.gated ? "🔒 license required" : "✓ Free"));
+        String multiModalIndicator = model.isMultimodal ? " · \uD83D\uDDBC\uFE0F Vision" : "";
+        sizeView.setText(model.sizeLabel + " · " + (model.gated ? "🔒 license required" : "✓ Free") + multiModalIndicator);
 
         LinearLayout layoutProg = card.findViewById(R.id.layout_download_progress);
         TextView     txtProg    = card.findViewById(R.id.txt_download_progress);
