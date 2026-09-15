@@ -24,6 +24,7 @@ public class ChatMessageEntity {
     public int type; // 1 for User, 2 for AI
     public long timestamp;
     public String imagePath;
+    public String metadata; // Persistent generation stats
 
     public ChatMessageEntity(long sessionId, String text, int type, long timestamp) {
         this.sessionId = sessionId;

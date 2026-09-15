@@ -9,16 +9,17 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
 import android.os.IBinder;
+import android.util.Log;
 
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
-import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 
 import java.io.File;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Foreground service that manages a single model download.
- * Runs independently of any Activity so the download continues even
+ * Foreground service that manages multiple concurrent model downloads.
+ * Runs independently of any Activity so downloads continue even
  * when the user navigates away from ModelsActivity.
  *
  * Broadcasts:
@@ -28,14 +29,14 @@ import java.io.File;
  *   ACTION_CANCELLED — extra: EXTRA_REPO_ID (String)
  *
  * Commands (via startService intent actions):
- *   CMD_PAUSE  — pause the active download
+ *   CMD_START  — start a model download
+ *   CMD_PAUSE  — pause an active download
  *   CMD_RESUME — resume a paused download
  *   CMD_CANCEL — cancel and delete partial file
  */
 public class DownloadService extends Service {
 
     public static final String CHANNEL_ID = "download_channel";
-    public static final int NOTIF_ID = 1001;
 
     // Broadcast actions
     public static final String ACTION_PROGRESS  = "com.niccher.knowoffline.DOWNLOAD_PROGRESS";
@@ -62,10 +63,12 @@ public class DownloadService extends Service {
     public static final String EXTRA_HF_TOKEN    = "hf_token";
     public static final String EXTRA_DEST_DIR    = "dest_dir";
 
-    private HfModelResolver.DownloadTask activeTask;
+    // Concurrent tasks state mapping
+    private final ConcurrentHashMap<String, HfModelResolver.DownloadTask> tasks = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, String> modelNames = new ConcurrentHashMap<>();
+    
     private NotificationManager notifManager;
-    private String activeRepoId;
-    private String activeModelName;
+    private String primaryForegroundRepoId = null;
 
     @Override
     public void onCreate() {
@@ -81,18 +84,23 @@ public class DownloadService extends Service {
         String action = intent.getAction();
         if (action == null) action = CMD_START;
 
+        String repoId = intent.getStringExtra(EXTRA_MODEL_HF_ID);
+        if (repoId == null && !CMD_START.equals(action)) {
+            return START_NOT_STICKY;
+        }
+
         switch (action) {
             case CMD_START:
                 handleStart(intent);
                 break;
             case CMD_PAUSE:
-                handlePause();
+                handlePause(repoId);
                 break;
             case CMD_RESUME:
-                handleResume();
+                handleResume(repoId);
                 break;
             case CMD_CANCEL:
-                handleCancel();
+                handleCancel(repoId);
                 break;
         }
 
@@ -106,12 +114,17 @@ public class DownloadService extends Service {
         String destDir    = intent.getStringExtra(EXTRA_DEST_DIR);
 
         if (repoId == null || destDir == null) {
-            stopSelf();
+            checkServiceStop();
             return;
         }
 
-        activeRepoId    = repoId;
-        activeModelName = modelName != null ? modelName : repoId;
+        if (tasks.containsKey(repoId)) {
+            // Already running/resolving
+            return;
+        }
+
+        String finalModelName = modelName != null ? modelName : repoId;
+        modelNames.put(repoId, finalModelName);
 
         // Find the ModelInfo for this repo
         ModelInfo targetModel = null;
@@ -122,13 +135,21 @@ public class DownloadService extends Service {
             }
         }
         if (targetModel == null) {
-            broadcast(ACTION_ERROR, b -> b.putExtra(EXTRA_ERROR, "Unknown model: " + repoId));
-            stopSelf();
+            org.greenrobot.eventbus.EventBus.getDefault().post(new com.niccher.knowoffline.events.DownloadErrorEvent(repoId, "Unknown model: " + repoId));
+            checkServiceStop();
             return;
         }
 
         final ModelInfo model = targetModel;
-        startForeground(NOTIF_ID, buildNotification("Resolving…", 0, true));
+        int notifId = getNotificationId(repoId);
+
+        // If no active foreground service, start it with this task
+        if (primaryForegroundRepoId == null) {
+            primaryForegroundRepoId = repoId;
+            startForeground(notifId, buildNotification(repoId, finalModelName, "Resolving…", 0, true, false));
+        } else {
+            notifManager.notify(notifId, buildNotification(repoId, finalModelName, "Resolving…", 0, true, false));
+        }
 
         // Resolve filename via HF API in the background
         new Thread(() -> {
@@ -139,84 +160,118 @@ public class DownloadService extends Service {
                 String slug = model.hfRepoId.replace("/", "_");
                 File dest = new File(destDir, slug + "_" + resolved.fileName);
 
-                updateNotification("Starting download…", 0, false);
+                updateNotification(repoId, finalModelName, "Starting download…", 0, false, false);
 
-                activeTask = resolver.download(resolved, new File(destDir),
+                HfModelResolver.DownloadTask task = resolver.download(resolved, new File(destDir),
                         new HfModelResolver.ProgressListener() {
                     @Override
                     public void onProgress(long downloaded, long total) {
                         int pct = total > 0 ? (int)(downloaded * 100 / total) : 0;
                         String text = "Downloading… " + pct + "% ("
                                 + formatSize(downloaded) + " / " + formatSize(total) + ")";
-                        updateNotification(text, pct, false);
+                        
+                        HfModelResolver.DownloadTask currentTask = tasks.get(repoId);
+                        boolean isPaused = currentTask != null && currentTask.isPaused();
+                        updateNotification(repoId, finalModelName, text, pct, false, isPaused);
 
-                        Intent progress = new Intent(ACTION_PROGRESS);
-                        progress.putExtra(EXTRA_REPO_ID, activeRepoId);
-                        progress.putExtra(EXTRA_PCT, pct);
-                        progress.putExtra(EXTRA_TEXT, text);
-                        LocalBroadcastManager.getInstance(DownloadService.this).sendBroadcast(progress);
+                        org.greenrobot.eventbus.EventBus.getDefault().post(new com.niccher.knowoffline.events.DownloadProgressEvent(repoId, pct, text));
                     }
 
                     @Override
                     public void onComplete(File file) {
-                        // Rename to stable slug-based name
                         if (!file.getAbsolutePath().equals(dest.getAbsolutePath())) {
                             file.renameTo(dest);
                         }
-                        updateNotification("Download complete ✓", 100, false);
-                        notifManager.cancel(NOTIF_ID);
+                        updateNotification(repoId, finalModelName, "Download complete ✓", 100, false, false);
+                        notifManager.cancel(getNotificationId(repoId));
 
-                        Intent complete = new Intent(ACTION_COMPLETE);
-                        complete.putExtra(EXTRA_REPO_ID, activeRepoId);
-                        complete.putExtra(EXTRA_FILE_PATH, dest.getAbsolutePath());
-                        LocalBroadcastManager.getInstance(DownloadService.this).sendBroadcast(complete);
-                        stopSelf();
+                        tasks.remove(repoId);
+                        modelNames.remove(repoId);
+
+                        org.greenrobot.eventbus.EventBus.getDefault().post(new com.niccher.knowoffline.events.DownloadCompleteEvent(repoId, dest.getAbsolutePath()));
+                        
+                        checkServiceStop();
                     }
 
                     @Override
                     public void onError(Exception e) {
-                        updateNotification("Download failed: " + e.getMessage(), 0, false);
-                        Intent error = new Intent(ACTION_ERROR);
-                        error.putExtra(EXTRA_REPO_ID, activeRepoId);
-                        error.putExtra(EXTRA_ERROR, e.getMessage());
-                        LocalBroadcastManager.getInstance(DownloadService.this).sendBroadcast(error);
-                        stopSelf();
+                        Log.e("DownloadService", "Model download failed for " + repoId, e);
+                        updateNotification(repoId, finalModelName, "Download failed: " + e.getMessage(), 0, false, false);
+                        
+                        tasks.remove(repoId);
+                        modelNames.remove(repoId);
+
+                        org.greenrobot.eventbus.EventBus.getDefault().post(new com.niccher.knowoffline.events.DownloadErrorEvent(repoId, e.getMessage()));
+                        
+                        checkServiceStop();
                     }
                 });
 
+                tasks.put(repoId, task);
+
             } catch (Exception e) {
-                updateNotification("Failed: " + e.getMessage(), 0, false);
-                Intent error = new Intent(ACTION_ERROR);
-                error.putExtra(EXTRA_REPO_ID, activeRepoId);
-                error.putExtra(EXTRA_ERROR, e.getMessage());
-                LocalBroadcastManager.getInstance(this).sendBroadcast(error);
-                stopSelf();
+                Log.e("DownloadService", "Exception resolving/starting download for " + repoId, e);
+                updateNotification(repoId, finalModelName, "Failed: " + e.getMessage(), 0, false, false);
+                
+                tasks.remove(repoId);
+                modelNames.remove(repoId);
+
+                org.greenrobot.eventbus.EventBus.getDefault().post(new com.niccher.knowoffline.events.DownloadErrorEvent(repoId, e.getMessage()));
+                
+                checkServiceStop();
             }
         }).start();
     }
 
-    private void handlePause() {
-        if (activeTask != null) {
-            activeTask.pause();
-            updateNotification("Paused — tap resume to continue", -1, false);
+    private void handlePause(String repoId) {
+        HfModelResolver.DownloadTask task = tasks.get(repoId);
+        if (task != null) {
+            task.pause();
+            String name = modelNames.getOrDefault(repoId, repoId);
+            updateNotification(repoId, name, "Paused — tap resume to continue", -1, false, true);
+            
+            // Broadcast pause state back to UI
+            org.greenrobot.eventbus.EventBus.getDefault().post(new com.niccher.knowoffline.events.DownloadProgressEvent(repoId, -1, "Paused"));
         }
     }
 
-    private void handleResume() {
-        if (activeTask != null) {
-            activeTask.resume();
-            updateNotification("Resuming download…", -1, false);
+    private void handleResume(String repoId) {
+        HfModelResolver.DownloadTask task = tasks.get(repoId);
+        if (task != null) {
+            task.resume();
+            String name = modelNames.getOrDefault(repoId, repoId);
+            updateNotification(repoId, name, "Resuming download…", -1, false, false);
         }
     }
 
-    private void handleCancel() {
-        if (activeTask != null) {
-            activeTask.cancel();
-            activeTask = null;
+    private void handleCancel(String repoId) {
+        HfModelResolver.DownloadTask task = tasks.remove(repoId);
+        if (task != null) {
+            task.cancel();
         }
-        notifManager.cancel(NOTIF_ID);
-        broadcast(ACTION_CANCELLED, b -> b.putExtra(EXTRA_REPO_ID, activeRepoId));
-        stopSelf();
+        modelNames.remove(repoId);
+        notifManager.cancel(getNotificationId(repoId));
+        
+        org.greenrobot.eventbus.EventBus.getDefault().post(new com.niccher.knowoffline.events.DownloadCancelledEvent(repoId));
+
+        checkServiceStop();
+    }
+
+    private void checkServiceStop() {
+        if (tasks.isEmpty()) {
+            stopSelf();
+        } else if (primaryForegroundRepoId != null && !tasks.containsKey(primaryForegroundRepoId)) {
+            // Transfer foreground status to another active task
+            String nextRepoId = tasks.keySet().iterator().next();
+            primaryForegroundRepoId = nextRepoId;
+            String name = modelNames.getOrDefault(nextRepoId, nextRepoId);
+            int nextNotifId = getNotificationId(nextRepoId);
+            startForeground(nextNotifId, buildNotification(nextRepoId, name, "Downloading…", 0, false, false));
+        }
+    }
+
+    private int getNotificationId(String repoId) {
+        return Math.abs(repoId.hashCode());
     }
 
     // ─────────────── Notification helpers ───────────────
@@ -231,33 +286,38 @@ public class DownloadService extends Service {
         }
     }
 
-    private Notification buildNotification(String contentText, int progress, boolean indeterminate) {
-        // Pause action
-        Intent pauseIntent = new Intent(this, DownloadService.class);
-        pauseIntent.setAction(CMD_PAUSE);
-        PendingIntent pausePi = PendingIntent.getService(this, 1, pauseIntent,
+    private Notification buildNotification(String repoId, String modelName, String contentText, int progress, boolean indeterminate, boolean isPaused) {
+        // Pause / Resume action toggling based on isPaused parameter
+        Intent toggleIntent = new Intent(this, DownloadService.class);
+        toggleIntent.putExtra(EXTRA_MODEL_HF_ID, repoId);
+        toggleIntent.setAction(isPaused ? CMD_RESUME : CMD_PAUSE);
+        PendingIntent togglePi = PendingIntent.getService(this, getNotificationId(repoId) + 1, toggleIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
         // Cancel action
         Intent cancelIntent = new Intent(this, DownloadService.class);
+        cancelIntent.putExtra(EXTRA_MODEL_HF_ID, repoId);
         cancelIntent.setAction(CMD_CANCEL);
-        PendingIntent cancelPi = PendingIntent.getService(this, 2, cancelIntent,
+        PendingIntent cancelPi = PendingIntent.getService(this, getNotificationId(repoId) + 2, cancelIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
         // Tap to open ModelsActivity
         Intent openIntent = new Intent(this, ModelsActivity.class);
         openIntent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        PendingIntent openPi = PendingIntent.getActivity(this, 0, openIntent,
+        PendingIntent openPi = PendingIntent.getActivity(this, getNotificationId(repoId) + 3, openIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+        String actionLabel = isPaused ? "Resume" : "Pause";
+        int actionIcon = isPaused ? android.R.drawable.ic_media_play : android.R.drawable.ic_media_pause;
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.stat_sys_download)
-                .setContentTitle("Downloading: " + activeModelName)
+                .setContentTitle("Downloading: " + modelName)
                 .setContentText(contentText)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setContentIntent(openPi)
-                .addAction(android.R.drawable.ic_media_pause, "Pause", pausePi)
+                .addAction(actionIcon, actionLabel, togglePi)
                 .addAction(android.R.drawable.ic_delete, "Cancel", cancelPi);
 
         if (progress >= 0) {
@@ -269,21 +329,17 @@ public class DownloadService extends Service {
         return builder.build();
     }
 
-    private void updateNotification(String text, int progress, boolean indeterminate) {
-        notifManager.notify(NOTIF_ID, buildNotification(text, progress, indeterminate));
+    private void updateNotification(String repoId, String modelName, String text, int progress, boolean indeterminate, boolean isPaused) {
+        int notifId = getNotificationId(repoId);
+        if (repoId.equals(primaryForegroundRepoId)) {
+            // Keep updating the active foreground notification
+            startForeground(notifId, buildNotification(repoId, modelName, text, progress, indeterminate, isPaused));
+        } else {
+            notifManager.notify(notifId, buildNotification(repoId, modelName, text, progress, indeterminate, isPaused));
+        }
     }
 
     // ─────────────── Utilities ───────────────
-
-    private interface BroadcastFiller {
-        void fill(Intent i);
-    }
-
-    private void broadcast(String action, BroadcastFiller filler) {
-        Intent i = new Intent(action);
-        if (filler != null) filler.fill(i);
-        LocalBroadcastManager.getInstance(this).sendBroadcast(i);
-    }
 
     private static String formatSize(long bytes) {
         if (bytes < 1024) return bytes + " B";
@@ -295,14 +351,16 @@ public class DownloadService extends Service {
     @Nullable
     @Override
     public IBinder onBind(Intent intent) {
-        return null; // We use broadcasts not binding
+        return null;
     }
 
     @Override
     public void onDestroy() {
         super.onDestroy();
-        if (activeTask != null) {
-            activeTask.pause(); // Preserve partial file
+        for (HfModelResolver.DownloadTask task : tasks.values()) {
+            task.pause();
         }
+        tasks.clear();
+        modelNames.clear();
     }
 }

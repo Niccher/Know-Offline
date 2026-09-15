@@ -7,8 +7,13 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.net.Uri;
 import android.os.Bundle;
+import android.speech.RecognizerIntent;
 import android.os.Handler;
 import android.os.Looper;
+import android.speech.tts.TextToSpeech;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.LayoutInflater;
 import android.view.MenuItem;
 import android.view.View;
 import android.widget.EditText;
@@ -55,6 +60,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     private EditText inputMessage;
     private ImageButton btnSend;
     private ImageButton btnAttachImage;
+    private ImageButton btnVoiceInput;
     private ImageButton btnRemoveImage;
     private ImageView imgPreview;
     private TextView txtWelcomeModel;
@@ -65,7 +71,39 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     private final Handler streamingHandler = new Handler(Looper.getMainLooper());
     
     private String selectedImagePath = null;
+
+    // Chat Queue and Stop State
+    private boolean isGenerating = false;
+    private final List<PendingMessage> pendingQueue = new ArrayList<>();
+
+    // Offline Text-To-Speech engine
+    private TextToSpeech tts;
+
+    private static class PendingMessage {
+        final String text;
+        final String imagePath;
+        PendingMessage(String text, String imagePath) {
+            this.text = text;
+            this.imagePath = imagePath;
+        }
+    }
     
+
+    private final ActivityResultLauncher<Intent> speechResultLauncher = 
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (result.getResultCode() == RESULT_OK && result.getData() != null) {
+                    ArrayList<String> matches = result.getData().getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+                    if (matches != null && !matches.isEmpty()) {
+                        String text = matches.get(0);
+                        String current = inputMessage.getText().toString();
+                        if (!current.isEmpty() && !current.endsWith(" ")) {
+                            inputMessage.append(" ");
+                        }
+                        inputMessage.append(text);
+                    }
+                }
+            });
+
     private final ActivityResultLauncher<PickVisualMediaRequest> pickMedia =
             registerForActivityResult(new ActivityResultContracts.PickVisualMedia(), uri -> {
                 if (uri != null) {
@@ -104,14 +142,40 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         inputMessage       = findViewById(R.id.input_message);
         btnSend            = findViewById(R.id.btn_send);
         btnAttachImage     = findViewById(R.id.btn_attach_image);
+        btnVoiceInput      = findViewById(R.id.btn_voice_input);
         btnRemoveImage     = findViewById(R.id.btn_remove_image);
         imgPreview         = findViewById(R.id.img_preview);
         txtWelcomeModel    = findViewById(R.id.txt_welcome_model);
         btnChangeModel     = findViewById(R.id.btn_change_model);
 
-        // Chat RecyclerView
+        // Initialize Offline TTS engine
+        tts = new TextToSpeech(this, status -> {
+            if (status == TextToSpeech.SUCCESS) {
+                if (tts != null) {
+                    tts.setLanguage(Locale.US);
+                }
+            }
+        });
+
+        // Chat RecyclerView (Inject callbacks)
         messageList = new ArrayList<>();
-        chatAdapter = new ChatAdapter(messageList);
+        chatAdapter = new ChatAdapter(messageList, new ChatAdapter.ChatClickListener() {
+            @Override
+            public void onSpeakClicked(String text) {
+                toggleSpeech(text);
+            }
+
+            @Override
+            public void onImageClicked(String imagePath) {
+                showImageModal(imagePath);
+            }
+
+            @Override
+            public void onRegenerateClicked(int position) {
+                regenerateAIResponse(position);
+            }
+        });
+
         LinearLayoutManager llm = new LinearLayoutManager(this);
         llm.setStackFromEnd(true);
         recyclerChat.setLayoutManager(llm);
@@ -119,7 +183,10 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
         btnSend.setOnClickListener(v -> {
             String text = inputMessage.getText().toString().trim();
-            if (!text.isEmpty() || selectedImagePath != null) {
+            if (isGenerating && text.isEmpty() && selectedImagePath == null) {
+                // Clicked stop button (empty text when generating)
+                stopGeneration();
+            } else if (!text.isEmpty() || selectedImagePath != null) {
                 if (selectedImagePath != null && !isCurrentModelMultimodal()) {
                     Toast.makeText(this, "The active model cannot process images. Please select a Vision Language Model (VLM).", Toast.LENGTH_LONG).show();
                     return;
@@ -127,7 +194,16 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                 sendMessage(text, selectedImagePath);
                 selectedImagePath = null;
                 layoutImagePreview.setVisibility(View.GONE);
+                updateSendButtonState();
             }
+        });
+
+        inputMessage.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                updateSendButtonState();
+            }
+            @Override public void afterTextChanged(Editable s) {}
         });
         
         btnAttachImage.setOnClickListener(v -> {
@@ -136,9 +212,22 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                 .build());
         });
         
+        btnVoiceInput.setOnClickListener(v -> {
+            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault());
+            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak your prompt...");
+            try {
+                speechResultLauncher.launch(intent);
+            } catch (Exception e) {
+                Toast.makeText(this, "Speech recognition not supported on this device", Toast.LENGTH_SHORT).show();
+            }
+        });
+        
         btnRemoveImage.setOnClickListener(v -> {
             selectedImagePath = null;
             layoutImagePreview.setVisibility(View.GONE);
+            updateSendButtonState();
         });
 
         btnChangeModel.setOnClickListener(v -> showModelPickerDialog());
@@ -147,6 +236,140 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         db = AppDatabase.getDatabase(this);
 
         handleIntent(getIntent());
+    }
+
+    private void toggleSpeech(String text) {
+        if (tts != null) {
+            if (tts.isSpeaking()) {
+                tts.stop();
+            } else {
+                tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "KnowOfflineTTS");
+            }
+        }
+    }
+
+    private void showImageModal(String imagePath) {
+        View dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_image_modal, null);
+        ImageView imgModal = dialogView.findViewById(R.id.img_modal);
+        imgModal.setImageURI(Uri.fromFile(new File(imagePath)));
+
+        AlertDialog dialog = new AlertDialog.Builder(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+                .setView(dialogView)
+                .create();
+
+        dialogView.findViewById(R.id.btn_close_modal).setOnClickListener(v -> dialog.dismiss());
+        dialog.show();
+    }
+
+    private void regenerateAIResponse(int position) {
+        if (isGenerating) {
+            Toast.makeText(this, "Please wait until the model finishes generating the current response", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        if (position >= 0 && position < messageList.size()) {
+            // Remove the old AI bubble
+            messageList.remove(position);
+            chatAdapter.notifyItemRemoved(position);
+
+            // Get user message preceding it to trigger generation again
+            int userPos = position - 1;
+            if (userPos >= 0 && userPos < messageList.size()) {
+                ChatMessage userMsg = messageList.get(userPos);
+                generateLocalModelResponse(userMsg.getMessage(), userMsg.getImagePath());
+            }
+        }
+    }
+
+    @Override
+    public boolean onCreateOptionsMenu(android.view.Menu menu) {
+        getMenuInflater().inflate(R.menu.main_menu, menu);
+        return true;
+    }
+
+    @Override
+    public boolean onOptionsItemSelected(MenuItem item) {
+        int id = item.getItemId();
+        if (id == R.id.action_export) {
+            exportCurrentChat();
+            return true;
+        }
+        return super.onOptionsItemSelected(item);
+    }
+
+    private void exportCurrentChat() {
+        if (messageList == null || messageList.isEmpty()) {
+            Toast.makeText(this, "No chat messages to export", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("# Know Offline Chat Export\n");
+        sb.append("Generated on: ").append(new java.util.Date().toString()).append("\n\n");
+
+        for (ChatMessage msg : messageList) {
+            if (msg.getType() == ChatMessage.TYPE_USER) {
+                sb.append("### User:\n").append(msg.getMessage()).append("\n\n");
+            } else if (msg.getType() == ChatMessage.TYPE_AI) {
+                sb.append("### AI Assistant:\n").append(msg.getMessage());
+                if (msg.getMetadata() != null && !msg.getMetadata().isEmpty()) {
+                    sb.append("\n*").append(msg.getMetadata()).append("*\n");
+                }
+                sb.append("\n\n");
+            }
+        }
+
+        Intent sendIntent = new Intent();
+        sendIntent.setAction(Intent.ACTION_SEND);
+        sendIntent.putExtra(Intent.EXTRA_TEXT, sb.toString());
+        sendIntent.setType("text/markdown");
+
+        Intent shareIntent = Intent.createChooser(sendIntent, "Export Chat Log");
+        startActivity(shareIntent);
+    }
+
+    private void updateSendButtonState() {
+        String text = inputMessage.getText().toString().trim();
+        if (isGenerating) {
+            if (text.isEmpty() && selectedImagePath == null) {
+                btnSend.setImageResource(android.R.drawable.ic_media_pause);
+                btnSend.setContentDescription("Stop Generation");
+            } else {
+                btnSend.setImageResource(android.R.drawable.ic_menu_send);
+                btnSend.setContentDescription("Send and Queue");
+            }
+        } else {
+            btnSend.setImageResource(android.R.drawable.ic_menu_send);
+            btnSend.setContentDescription("Send");
+        }
+    }
+
+    private void stopGeneration() {
+        LLMInferenceManager.getInstance().cancelGeneration();
+        isGenerating = false;
+        updateSendButtonState();
+
+        if (!messageList.isEmpty()) {
+            ChatMessage lastMsg = messageList.get(messageList.size() - 1);
+            if (lastMsg.getType() == ChatMessage.TYPE_AI) {
+                if ("Thinking…".equals(lastMsg.getMessage())) {
+                    lastMsg.setMessage("[Generation stopped]");
+                } else {
+                    lastMsg.setMessage(lastMsg.getMessage() + " [Stopped]");
+                }
+                chatAdapter.notifyItemChanged(messageList.size() - 1);
+                saveMessageToDb(lastMsg);
+            }
+        }
+        pendingQueue.clear();
+        Toast.makeText(this, "Generation stopped", Toast.LENGTH_SHORT).show();
+    }
+
+    private void processQueue() {
+        if (!pendingQueue.isEmpty()) {
+            PendingMessage next = pendingQueue.remove(0);
+            generateLocalModelResponse(next.text, next.imagePath);
+        }
     }
     
     private void saveImageToLocal(Uri uri) {
@@ -168,6 +391,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             selectedImagePath = outFile.getAbsolutePath();
             layoutImagePreview.setVisibility(View.VISIBLE);
             imgPreview.setImageURI(Uri.fromFile(outFile));
+            updateSendButtonState();
         } catch (Exception e) {
             Toast.makeText(this, "Failed to load image", Toast.LENGTH_SHORT).show();
         }
@@ -203,15 +427,14 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         txtWelcomeModel.setText(activeModel != null
                 ? "⚙  Active: " + activeModel
                 : "⚙  No model selected — go to Models to download one");
-        // Sync Change Model button label
         updateModelButtonLabel(activeModel);
+        updateSendButtonState();
 
         if (!modelFilePath.isEmpty()) {
             LLMInferenceManager llmMgr = LLMInferenceManager.getInstance();
-            // Only initialize if the model path has changed (avoids repeated "Loading…" toasts)
             if (!modelFilePath.equals(llmMgr.getCurrentModelPath())) {
                 Toast.makeText(this, "Loading model, please wait…", Toast.LENGTH_SHORT).show();
-                llmMgr.initializeAsync(this, modelFilePath, new LLMInferenceManager.InitializationListener() {
+                llmMgr.initializeAsync(this, modelFilePath, isCurrentModelMultimodal(), new LLMInferenceManager.InitializationListener() {
                     @Override
                     public void onSuccess() {
                         Toast.makeText(MainActivity.this,
@@ -231,7 +454,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     private void updateModelButtonLabel(String activeModel) {
         if (btnChangeModel == null) return;
         if (activeModel != null) {
-            // Trim long model names for the small button
             String label = activeModel.length() > 22
                     ? activeModel.substring(0, 22) + "…" : activeModel;
             btnChangeModel.setText(label);
@@ -241,7 +463,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     }
 
     private void showModelPickerDialog() {
-        // Collect only downloaded models
         java.util.List<String> names = new java.util.ArrayList<>();
         java.util.List<ModelInfo> downloaded = new java.util.ArrayList<>();
         for (ModelInfo m : ModelInfo.all()) {
@@ -275,7 +496,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                     updateModelButtonLabel(selected.displayName);
                     txtWelcomeModel.setText("⚙  Active: " + selected.displayName);
                     Toast.makeText(this, "Switching to " + selected.displayName + "…", Toast.LENGTH_SHORT).show();
-                    LLMInferenceManager.getInstance().initializeAsync(this, file.getAbsolutePath(),
+                    LLMInferenceManager.getInstance().initializeAsync(this, file.getAbsolutePath(), selected.isMultimodal,
                             new LLMInferenceManager.InitializationListener() {
                                 @Override public void onSuccess() {
                                     Toast.makeText(MainActivity.this, "✓ Model ready", Toast.LENGTH_SHORT).show();
@@ -283,7 +504,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                                 @Override public void onError(Exception e) {
                                     Toast.makeText(MainActivity.this, "Load error: " + e.getMessage(), Toast.LENGTH_LONG).show();
                                 }
-                            });
+                             });
                 })
                 .setNegativeButton("Manage Models", (d, w) -> startActivity(new Intent(this, ModelsActivity.class)))
                 .show();
@@ -336,6 +557,12 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         chatAdapter.notifyDataSetChanged();
         recyclerChat.setVisibility(View.GONE);
         layoutWelcome.setVisibility(View.VISIBLE);
+        pendingQueue.clear();
+        isGenerating = false;
+        updateSendButtonState();
+        if (tts != null && tts.isSpeaking()) {
+            tts.stop();
+        }
     }
 
     private void loadSession(long sessionId) {
@@ -347,6 +574,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                 for (ChatMessageEntity m : msgs) {
                     ChatMessage msg = new ChatMessage(m.text, m.type, m.timestamp);
                     msg.setImagePath(m.imagePath);
+                    msg.setMetadata(m.metadata);
                     messageList.add(msg);
                 }
                 chatAdapter.notifyDataSetChanged();
@@ -357,6 +585,12 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                     layoutWelcome.setVisibility(View.GONE);
                     recyclerChat.setVisibility(View.VISIBLE);
                     recyclerChat.scrollToPosition(messageList.size() - 1);
+                }
+                pendingQueue.clear();
+                isGenerating = false;
+                updateSendButtonState();
+                if (tts != null && tts.isSpeaking()) {
+                    tts.stop();
                 }
             });
         }).start();
@@ -386,7 +620,13 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         recyclerChat.smoothScrollToPosition(messageList.size() - 1);
         inputMessage.setText("");
         saveMessageToDb(userMessage);
-        generateLocalModelResponse(userText, imagePath);
+
+        if (isGenerating) {
+            pendingQueue.add(new PendingMessage(userText, imagePath));
+            Toast.makeText(this, "Message queued", Toast.LENGTH_SHORT).show();
+        } else {
+            generateLocalModelResponse(userText, imagePath);
+        }
     }
 
     private void saveMessageToDb(ChatMessage msg) {
@@ -406,11 +646,15 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             ChatMessageEntity entity = new ChatMessageEntity(
                     currentSessionId, msg.getMessage(), msg.getType(), msg.getTimestamp());
             entity.imagePath = msg.getImagePath();
+            entity.metadata = msg.getMetadata();
             db.chatDao().insertMessage(entity);
         }).start();
     }
 
     private void generateLocalModelResponse(String userPrompt, String imagePath) {
+        isGenerating = true;
+        updateSendButtonState();
+
         final ChatMessage aiMsg = new ChatMessage("Thinking…", ChatMessage.TYPE_AI);
         messageList.add(aiMsg);
         final int idx = messageList.size() - 1;
@@ -419,7 +663,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
         SharedPreferences prefs = getSharedPreferences("KnowOfflinePrefs", MODE_PRIVATE);
         String systemPrompt = prefs.getString("systemPrompt", "You are a helpful assistant.");
-        String fullPrompt = systemPrompt + "\nUser: " + userPrompt + "\nAssistant:";
 
         final long startTimeMs = System.currentTimeMillis();
         
@@ -428,7 +671,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             bitmap = BitmapFactory.decodeFile(imagePath);
         }
 
-        LLMInferenceManager.getInstance().generateAsync(fullPrompt, bitmap, new LLMInferenceManager.GenerateListener() {
+        LLMInferenceManager.getInstance().generateAsync(systemPrompt, userPrompt, bitmap, new LLMInferenceManager.GenerateListener() {
             final StringBuilder sb = new StringBuilder();
             int tokenCount = 0;
 
@@ -443,12 +686,10 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                         recyclerChat.smoothScrollToPosition(idx);
                     }
                     if (done) {
-                        // Set timestamp to COMPLETION time, not start time
                         long endTimeMs = System.currentTimeMillis();
                         long elapsedMs = endTimeMs - startTimeMs;
                         aiMsg.setTimestamp(endTimeMs);
 
-                        // Build generation metadata string
                         float elapsedSec = elapsedMs / 1000f;
                         float tokPerSec = tokenCount > 0 && elapsedSec > 0
                                 ? tokenCount / elapsedSec : 0;
@@ -459,6 +700,10 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                         chatAdapter.notifyItemChanged(idx);
 
                         saveMessageToDb(aiMsg);
+
+                        isGenerating = false;
+                        updateSendButtonState();
+                        processQueue();
                     }
                 });
             }
@@ -470,6 +715,10 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                     aiMsg.setTimestamp(System.currentTimeMillis());
                     chatAdapter.notifyItemChanged(idx);
                     saveMessageToDb(aiMsg);
+
+                    isGenerating = false;
+                    updateSendButtonState();
+                    processQueue();
                 });
             }
         });
@@ -479,5 +728,9 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     protected void onDestroy() {
         super.onDestroy();
         streamingHandler.removeCallbacksAndMessages(null);
+        if (tts != null) {
+            tts.stop();
+            tts.shutdown();
+        }
     }
 }

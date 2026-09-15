@@ -13,7 +13,7 @@
         android:layout_height="24dp"
         android:layout_marginTop="8dp"
         android:layout_marginEnd="12dp"
-        android:src="@mipmap/ic_launcher_round"
+        android:src="@drawable/ic_ai_avatar"
         android:contentDescription="AI Avatar" />
 
     <LinearLayout
@@ -22,32 +22,72 @@
         android:layout_weight="1"
         android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/txt_system_message"
-            android:layout_width="wrap_content"
+        <!-- Dynamic message layout for markdown rendering -->
+        <LinearLayout
+            android:id="@+id/layout_message_body"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@drawable/bg_bubble_system"
-            android:paddingVertical="10dp"
-            android:textColor="#E3E3E3"
-            android:textSize="16sp"
-            android:lineSpacingExtra="4dp" />
+            android:orientation="vertical"
+            android:paddingVertical="6dp" />
 
-        <TextView
-            android:id="@+id/txt_system_time"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:textColor="#8E918F"
-            android:textSize="12sp"
-            android:visibility="visible" />
-
+        <!-- Row 1: Model Metrics (placed directly under response message, bolded primary) -->
         <TextView
             android:id="@+id/txt_ai_meta"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:textColor="#608E918F"
-            android:textSize="10sp"
+            android:textColor="?attr/appColorPrimary"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:layout_marginTop="6dp"
             android:visibility="gone" />
+
+        <!-- Row 2: Date / Time + TTS & Regenerate buttons aligned at the end, center-vertical -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginTop="4dp">
+
+            <TextView
+                android:id="@+id/txt_system_time"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="#8E918F"
+                android:textSize="12sp"
+                android:layout_gravity="center_vertical" />
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <!-- Regenerate Button (Sleeker 24dp size) -->
+            <ImageButton
+                android:id="@+id/btn_regenerate"
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:padding="2dp"
+                android:scaleType="fitCenter"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:src="@android:drawable/ic_menu_rotate"
+                android:contentDescription="Regenerate response"
+                android:layout_marginEnd="8dp"
+                android:layout_gravity="center_vertical"
+                app:tint="?attr/appTextColorSecondary" />
+
+            <!-- TTS Button (Sleeker 24dp size) -->
+            <ImageButton
+                android:id="@+id/btn_tts"
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:padding="2dp"
+                android:scaleType="fitCenter"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:src="@android:drawable/ic_btn_speak_now"
+                android:contentDescription="Speak response"
+                android:layout_gravity="center_vertical"
+                app:tint="?attr/appTextColorSecondary" />
+        </LinearLayout>
     </LinearLayout>
 </LinearLayout>

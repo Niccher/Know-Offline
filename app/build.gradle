@@ -64,13 +64,18 @@ dependencies {
     
     // MediaPipe for Local LLM Inference
     implementation("com.google.mediapipe:tasks-genai:0.10.35")
+    implementation("com.google.mediapipe:tasks-vision:0.10.35")
 
     def room_version = "2.6.1"
     implementation("androidx.room:room-runtime:$room_version")
     annotationProcessor("androidx.room:room-compiler:$room_version")
 
-    // LocalBroadcastManager for DownloadService <-> Activity communication
-    implementation("androidx.localbroadcastmanager:localbroadcastmanager:1.1.0")
+    // EventBus for DownloadService <-> Activity communication
+    implementation("org.greenrobot:eventbus:3.3.1")
+
+    // Networking (Hugging Face API & Model Downloading)
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.google.code.gson:gson:2.11.0")
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.espresso.core)

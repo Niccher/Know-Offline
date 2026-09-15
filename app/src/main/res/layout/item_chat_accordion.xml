@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
@@ -20,7 +21,7 @@
             android:layout_width="24dp"
             android:layout_height="24dp"
             android:src="@android:drawable/ic_menu_recent_history"
-            android:tint="@color/dark_primary"
+            app:tint="?attr/appColorPrimary"
             android:layout_marginEnd="16dp"/>
 
         <TextView
@@ -29,7 +30,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="Chat Title"
-            android:textColor="@color/dark_text_primary"
+            android:textColor="?attr/appTextColorPrimary"
             android:textSize="16sp"
             android:textStyle="bold" />
 
@@ -51,7 +52,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="First Sent: Today"
-            android:textColor="@color/dark_text_secondary"
+            android:textColor="?attr/appTextColorSecondary"
             android:textSize="14sp" />
 
         <TextView
@@ -59,7 +60,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Model: Gemma 2B"
-            android:textColor="@color/dark_text_secondary"
+            android:textColor="?attr/appTextColorSecondary"
             android:textSize="14sp"
             android:layout_marginTop="4dp" />
 

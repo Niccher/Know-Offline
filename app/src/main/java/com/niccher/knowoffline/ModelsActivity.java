@@ -1,16 +1,12 @@
 package com.niccher.knowoffline;
 
 import android.Manifest;
-import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
-import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.view.LayoutInflater;
 import android.view.MenuItem;
 import android.view.View;
@@ -24,9 +20,14 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.Toolbar;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
-import androidx.localbroadcastmanager.content.LocalBroadcastManager;
+import org.greenrobot.eventbus.EventBus;
+import org.greenrobot.eventbus.Subscribe;
+import org.greenrobot.eventbus.ThreadMode;
+import com.niccher.knowoffline.events.*;
 
 import java.io.File;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class ModelsActivity extends AppCompatActivity {
 
@@ -34,68 +35,72 @@ public class ModelsActivity extends AppCompatActivity {
     private LinearLayout containerAvailable;
     private TextView txtNoModels;
 
-    // Download state (synced from DownloadService via broadcasts)
-    private String downloadingModelRepoId = null;
-    private int lastProgressPct = 0;
-    private String lastProgressText = "";
-
-    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    // Concurrent download states
+    private final Set<String> activeDownloads = java.util.Collections.newSetFromMap(new ConcurrentHashMap<>());
+    private final ConcurrentHashMap<String, Integer> progressMap = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, String> progressTextMap = new ConcurrentHashMap<>();
 
     // ─────────────────────── Broadcast receiver ────────────────────────
 
-    private final BroadcastReceiver downloadReceiver = new BroadcastReceiver() {
-        @Override
-        public void onReceive(Context ctx, Intent intent) {
-            String action = intent.getAction();
-            if (action == null) return;
 
-            switch (action) {
-                case DownloadService.ACTION_PROGRESS: {
-                    int pct = intent.getIntExtra(DownloadService.EXTRA_PCT, 0);
-                    String text = intent.getStringExtra(DownloadService.EXTRA_TEXT);
-                    lastProgressPct = pct;
-                    lastProgressText = text != null ? text : "";
-                    updateDownloadingCardProgress(downloadingModelRepoId, pct, lastProgressText);
-                    break;
-                }
-                case DownloadService.ACTION_COMPLETE: {
-                    String path = intent.getStringExtra(DownloadService.EXTRA_FILE_PATH);
-                    String repoId = intent.getStringExtra(DownloadService.EXTRA_REPO_ID);
-                    downloadingModelRepoId = null;
-                    lastProgressPct = 0;
-                    lastProgressText = "";
-                    // Auto-switch to the newly downloaded model
-                    if (path != null && repoId != null) {
-                        for (ModelInfo m : ModelInfo.all()) {
-                            if (m.hfRepoId.equals(repoId)) {
-                                switchToModel(m, new File(path));
-                                break;
-                            }
-                        }
-                    }
-                    populateModelList();
-                    break;
-                }
-                case DownloadService.ACTION_ERROR: {
-                    String err = intent.getStringExtra(DownloadService.EXTRA_ERROR);
-                    downloadingModelRepoId = null;
-                    lastProgressPct = 0;
-                    lastProgressText = "";
-                    Toast.makeText(ModelsActivity.this,
-                            "Download failed: " + err, Toast.LENGTH_LONG).show();
-                    populateModelList();
-                    break;
-                }
-                case DownloadService.ACTION_CANCELLED: {
-                    downloadingModelRepoId = null;
-                    lastProgressPct = 0;
-                    lastProgressText = "";
-                    populateModelList();
+    @Subscribe(threadMode = ThreadMode.MAIN)
+    public void onProgressEvent(DownloadProgressEvent event) {
+        String repoId = event.repoId;
+        int pct = event.pct;
+        String text = event.text;
+        
+        if (pct == -1) {
+            progressTextMap.put(repoId, "Paused");
+            updateDownloadingCardPauseState(repoId, true);
+        } else {
+            progressMap.put(repoId, pct);
+            progressTextMap.put(repoId, text != null ? text : "");
+            updateDownloadingCardProgress(repoId, pct, progressTextMap.get(repoId));
+            updateDownloadingCardPauseState(repoId, false);
+        }
+    }
+
+    @Subscribe(threadMode = ThreadMode.MAIN)
+    public void onCompleteEvent(DownloadCompleteEvent event) {
+        String repoId = event.repoId;
+        String path = event.filePath;
+        
+        activeDownloads.remove(repoId);
+        progressMap.remove(repoId);
+        progressTextMap.remove(repoId);
+        
+        if (path != null) {
+            for (ModelInfo m : ModelInfo.all()) {
+                if (m.hfRepoId.equals(repoId)) {
+                    switchToModel(m, new File(path));
                     break;
                 }
             }
         }
-    };
+        populateModelList();
+    }
+
+    @Subscribe(threadMode = ThreadMode.MAIN)
+    public void onErrorEvent(DownloadErrorEvent event) {
+        String repoId = event.repoId;
+        String err = event.error;
+        
+        activeDownloads.remove(repoId);
+        progressMap.remove(repoId);
+        progressTextMap.remove(repoId);
+        
+        Toast.makeText(ModelsActivity.this, "Download failed: " + err, Toast.LENGTH_LONG).show();
+        populateModelList();
+    }
+
+    @Subscribe(threadMode = ThreadMode.MAIN)
+    public void onCancelledEvent(DownloadCancelledEvent event) {
+        String repoId = event.repoId;
+        activeDownloads.remove(repoId);
+        progressMap.remove(repoId);
+        progressTextMap.remove(repoId);
+        populateModelList();
+    }
 
     // ─────────────────────── Lifecycle ────────────────────────
 
@@ -130,12 +135,9 @@ public class ModelsActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         // Register broadcast receiver to receive download updates from DownloadService
-        IntentFilter filter = new IntentFilter();
-        filter.addAction(DownloadService.ACTION_PROGRESS);
-        filter.addAction(DownloadService.ACTION_COMPLETE);
-        filter.addAction(DownloadService.ACTION_ERROR);
-        filter.addAction(DownloadService.ACTION_CANCELLED);
-        LocalBroadcastManager.getInstance(this).registerReceiver(downloadReceiver, filter);
+        if (!EventBus.getDefault().isRegistered(this)) {
+            EventBus.getDefault().register(this);
+        }
         populateModelList(); // Refresh state in case download completed while we were away
     }
 
@@ -143,7 +145,7 @@ public class ModelsActivity extends AppCompatActivity {
     protected void onPause() {
         super.onPause();
         // Unregister receiver when not visible — DownloadService continues independently
-        LocalBroadcastManager.getInstance(this).unregisterReceiver(downloadReceiver);
+        EventBus.getDefault().unregister(this);
     }
 
     // ─────────────────────── UI population ────────────────────────
@@ -223,34 +225,44 @@ public class ModelsActivity extends AppCompatActivity {
         Button       btnPause   = card.findViewById(R.id.btn_pause_resume);
         Button       btnCancel  = card.findViewById(R.id.btn_cancel);
 
-        boolean isThisDownloading = model.hfRepoId.equals(downloadingModelRepoId);
-        boolean isAnyDownloading  = downloadingModelRepoId != null;
+        boolean isThisDownloading = activeDownloads.contains(model.hfRepoId);
 
         if (isThisDownloading) {
-            btnDownload.setEnabled(false);
+            btnDownload.setVisibility(View.GONE);
             layoutProg.setVisibility(View.VISIBLE);
-            progressBar.setProgress(lastProgressPct);
-            txtProg.setText(lastProgressText);
-            btnPause.setText("Pause");
+            
+            int pct = progressMap.getOrDefault(model.hfRepoId, 0);
+            progressBar.setProgress(pct);
+            
+            String text = progressTextMap.getOrDefault(model.hfRepoId, "Starting…");
+            txtProg.setText(text);
+            
+            boolean isPaused = "Paused".equals(text);
+            btnPause.setText(isPaused ? "Resume" : "Pause");
 
             btnPause.setOnClickListener(v -> {
-                String cmd = "Pause".equals(btnPause.getText().toString())
+                String currentText = btnPause.getText().toString();
+                String cmd = "Pause".equals(currentText)
                         ? DownloadService.CMD_PAUSE : DownloadService.CMD_RESUME;
                 Intent svcIntent = new Intent(this, DownloadService.class);
                 svcIntent.setAction(cmd);
+                svcIntent.putExtra(DownloadService.EXTRA_MODEL_HF_ID, model.hfRepoId);
                 startService(svcIntent);
-                btnPause.setText("Pause".equals(btnPause.getText().toString()) ? "Resume" : "Pause");
+                
+                btnPause.setText("Pause".equals(currentText) ? "Resume" : "Pause");
             });
 
             btnCancel.setOnClickListener(v -> {
                 Intent svcIntent = new Intent(this, DownloadService.class);
                 svcIntent.setAction(DownloadService.CMD_CANCEL);
+                svcIntent.putExtra(DownloadService.EXTRA_MODEL_HF_ID, model.hfRepoId);
                 startService(svcIntent);
             });
 
         } else {
             layoutProg.setVisibility(View.GONE);
-            btnDownload.setEnabled(!isAnyDownloading);
+            btnDownload.setVisibility(View.VISIBLE);
+            btnDownload.setEnabled(true); // Allow concurrent clicks
         }
 
         btnDownload.setOnClickListener(v -> startModelDownload(model));
@@ -261,9 +273,9 @@ public class ModelsActivity extends AppCompatActivity {
     // ─────────────────────── Download via Service ────────────────────────
 
     private void startModelDownload(ModelInfo model) {
-        downloadingModelRepoId = model.hfRepoId;
-        lastProgressPct = 0;
-        lastProgressText = "Starting…";
+        activeDownloads.add(model.hfRepoId);
+        progressMap.put(model.hfRepoId, 0);
+        progressTextMap.put(model.hfRepoId, "Starting…");
         populateModelList(); // Refresh UI immediately
 
         Intent svcIntent = new Intent(this, DownloadService.class);
@@ -293,6 +305,25 @@ public class ModelsActivity extends AppCompatActivity {
                     TextView txtProg = child.findViewById(R.id.txt_download_progress);
                     if (pb != null) pb.setProgress(pct);
                     if (txtProg != null) txtProg.setText(text);
+                    return;
+                }
+            }
+        }
+    }
+
+    private void updateDownloadingCardPauseState(String repoId, boolean isPaused) {
+        if (repoId == null) return;
+        for (int i = 0; i < containerAvailable.getChildCount(); i++) {
+            View child = containerAvailable.getChildAt(i);
+            TextView nameView = child.findViewById(R.id.txt_available_name);
+            if (nameView == null) continue;
+            for (ModelInfo m : ModelInfo.all()) {
+                if (m.displayName.equals(nameView.getText().toString())
+                        && m.hfRepoId.equals(repoId)) {
+                    Button btnPause = child.findViewById(R.id.btn_pause_resume);
+                    if (btnPause != null) {
+                        btnPause.setText(isPaused ? "Resume" : "Pause");
+                    }
                     return;
                 }
             }

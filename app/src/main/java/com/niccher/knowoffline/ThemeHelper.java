@@ -3,6 +3,7 @@ package com.niccher.knowoffline;
 import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
+import com.google.android.material.color.DynamicColors;
 
 public class ThemeHelper {
     public static void applyTheme(Activity activity) {
@@ -16,5 +17,12 @@ public class ThemeHelper {
         } else {
             activity.setTheme(R.style.Theme_KnowOffline_Dark);
         }
+        DynamicColors.applyToActivityIfAvailable(activity);
+    }
+    
+    public static int resolveColorAttr(Context context, int attrResId) {
+        android.util.TypedValue typedValue = new android.util.TypedValue();
+        context.getTheme().resolveAttribute(attrResId, typedValue, true);
+        return typedValue.data;
     }
 }

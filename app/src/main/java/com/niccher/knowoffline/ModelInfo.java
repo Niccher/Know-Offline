@@ -69,8 +69,8 @@ public class ModelInfo {
             new ModelInfo(
                 "DeepSeek R1 Distill Qwen 1.5B (Ungated)",
                 "litert-community/DeepSeek-R1-Distill-Qwen-1.5B",
-                "q8",
-                ".task",
+                "int4",
+                ".litertlm",
                 "~1.8 GB",
                 "CPU — reasoning model, MIT licensed, ungated",
                 false, false
@@ -85,51 +85,42 @@ public class ModelInfo {
                 false, false
             ),
             new ModelInfo(
-                "PaliGemma 3B Mix 224 (Vision, Ungated)",
-                "google/paligemma-3b-mix-224",
+                "SmolVLM2 2.2B Instruct (Vision, Ungated)",
+                "litert-community/SmolVLM2-2.2B",
                 "int4",
-                ".task",
-                "~2.0 GB",
-                "CPU/GPU — Multimodal VLM, supports processing images and text",
+                ".litertlm",
+                "~1.8 GB",
+                "CPU/GPU — Fully open VLM, works immediately for vision/OCR",
                 false, true
+            ),
+            new ModelInfo(
+                "Phi 4 Mini Instruct (Ungated)",
+                "litert-community/Phi-4-mini-instruct",
+                "int4",
+                ".litertlm",
+                "~2.2 GB",
+                "CPU — high-performance reasoning model from Microsoft",
+                false, false
+            ),
+            new ModelInfo(
+                "DeepSeek R1 Distill Qwen 7B (Ungated)",
+                "litert-community/DeepSeek-R1-Distill-Qwen-7B",
+                "int4",
+                ".litertlm",
+                "~4.4 GB",
+                "CPU — powerful reasoning, requires 8GB+ RAM devices",
+                false, false
             ),
 
             // Gated — requires accepting license on huggingface.co first
             new ModelInfo(
-                "Llama 3.2 1B IT (Gated)",
-                "litert-community/Llama-3.2-1B-Instruct",
-                "q8",
-                ".task",
-                "~0.6 GB",
-                "CPU/GPU — Meta Llama 3.2 license required",
-                true, false
-            ),
-            new ModelInfo(
-                "Gemma 3 1B IT (Gated)",
-                "litert-community/Gemma3-1B-IT",
-                "int4",
-                ".task",
-                "~0.8 GB",
-                "CPU/GPU — Google Gemma 3 license required",
-                true, false
-            ),
-            new ModelInfo(
-                "Gemma 2 2B IT (Gated)",
-                "litert-community/Gemma2-2B-IT",
-                "int4",
-                ".task",
-                "~1.2 GB",
-                "CPU/GPU — Google Gemma 2 license required",
-                true, false
-            ),
-            new ModelInfo(
-                "Gemma 4 E2B IT (Gated, LiteRT-LM)",
-                "litert-community/gemma-4-E2B-it-litert-lm",
-                "int4",
+                "Gemma 3n E2B IT (Vision Preview, Gated)",
+                "google/gemma-3n-E2B-it-litert-lm",
+                "gemma-3n-E2B-it-int4",
                 ".litertlm",
-                "~1.8 GB",
-                "CPU — Gemma 4 license required",
-                true, false
+                "~3.7 GB",
+                "CPU/GPU — Gemma 3 vision-language model, supports image/text",
+                true, true
             ),
         };
     }

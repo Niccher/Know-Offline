@@ -4,14 +4,22 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import com.google.mediapipe.tasks.genai.llminference.LlmInference;
 import com.google.mediapipe.tasks.genai.llminference.LlmInference.LlmInferenceOptions;
+import com.google.mediapipe.tasks.genai.llminference.LlmInferenceSession;
+import com.google.mediapipe.tasks.genai.llminference.GraphOptions;
+import com.google.mediapipe.framework.image.MPImage;
+import com.google.mediapipe.framework.image.BitmapImageBuilder;
 
 import java.io.File;
+import java.util.Locale;
 
 public class LLMInferenceManager {
     private static LLMInferenceManager instance;
     private LlmInference llmInference;
+    private LlmInferenceSession activeSession;
     private GenerateListener currentListener;
     private String currentModelPath = null;
+    private volatile boolean isCancelled = false;
+    private boolean isMultimodal = false;
 
     public interface GenerateListener {
         void onPartialResult(String text, boolean done);
@@ -47,11 +55,16 @@ public class LLMInferenceManager {
         return currentModelPath;
     }
 
+    /** Overloaded initialization method with default non-multimodal setting. */
+    public void initializeAsync(Context context, String modelPath, InitializationListener initListener) {
+        initializeAsync(context, modelPath, false, initListener);
+    }
+
     /**
      * Initializes the model asynchronously. If the same model path is already
      * loaded, calls onSuccess immediately without reloading.
      */
-    public void initializeAsync(Context context, String modelPath, InitializationListener initListener) {
+    public void initializeAsync(Context context, String modelPath, boolean isMultimodal, InitializationListener initListener) {
         // Skip redundant re-initialization for the same model
         if (modelPath != null && modelPath.equals(currentModelPath) && llmInference != null) {
             mainHandler.post(() -> {
@@ -62,7 +75,8 @@ public class LLMInferenceManager {
 
         executor.submit(() -> {
             try {
-                // Close and release current model from native memory
+                // Close and release current model and session from native memory
+                releaseActiveSession();
                 if (llmInference != null) {
                     llmInference.close();
                     llmInference = null;
@@ -74,10 +88,17 @@ public class LLMInferenceManager {
                     throw new Exception("Model file does not exist at path: " + modelPath);
                 }
 
-                LlmInferenceOptions options = LlmInferenceOptions.builder()
-                        .setModelPath(modelPath)
-                        .build();
+                this.isMultimodal = isMultimodal;
 
+                LlmInferenceOptions.Builder optionsBuilder = LlmInferenceOptions.builder()
+                        .setModelPath(modelPath);
+
+                if (isMultimodal) {
+                    // Vision model requires setting max images capacity
+                    optionsBuilder.setMaxNumImages(1);
+                }
+
+                LlmInferenceOptions options = optionsBuilder.build();
                 llmInference = LlmInference.createFromOptions(context, options);
                 currentModelPath = modelPath;
 
@@ -98,6 +119,7 @@ public class LLMInferenceManager {
      */
     public void releaseModel() {
         executor.submit(() -> {
+            releaseActiveSession();
             if (llmInference != null) {
                 llmInference.close();
                 llmInference = null;
@@ -106,49 +128,131 @@ public class LLMInferenceManager {
         });
     }
 
+    private void releaseActiveSession() {
+        if (activeSession != null) {
+            try {
+                activeSession.close();
+            } catch (Exception ignored) {}
+            activeSession = null;
+        }
+    }
+
+    public void cancelGeneration() {
+        isCancelled = true;
+        currentListener = null;
+        if (activeSession != null) {
+            try {
+                activeSession.cancelGenerateResponseAsync();
+                activeSession.close();
+            } catch (Exception ignored) {}
+            activeSession = null;
+        }
+    }
+
     /** Convenience overload for text-only prompts. */
-    public void generateAsync(String prompt, GenerateListener listener) {
-        generateAsync(prompt, null, listener);
+    public void generateAsync(String systemPrompt, String userPrompt, GenerateListener listener) {
+        generateAsync(systemPrompt, userPrompt, null, listener);
     }
 
     /**
-     * Generates a response asynchronously. If {@code image} is non-null and the
-     * loaded model supports vision (multimodal), the image is passed alongside
-     * the prompt. If the model is text-only, the image is silently ignored and
-     * only the text prompt is sent.
+     * Generates a response asynchronously using a session configuration.
+     * Uses LlmInferenceSession to enable vision input processing if model is multimodal.
      */
-    public void generateAsync(String prompt, Bitmap image, GenerateListener listener) {
+    public void generateAsync(String systemPrompt, String userPrompt, Bitmap image, GenerateListener listener) {
         if (llmInference == null) {
             listener.onError(new Exception("LLM not initialized. Please select and download a model."));
             return;
         }
 
+        this.isCancelled = false;
         this.currentListener = listener;
-        try {
-            // MediaPipe tasks-genai does not yet expose a stable multimodal API on all
-            // versions; we attempt image-aware generation and fall back to text-only.
-            if (image != null) {
-                try {
-                    // Reflective call so the code compiles even on older tasks-genai builds
-                    // that lack addImage(). On supported builds this will succeed.
-                    llmInference.getClass()
-                            .getMethod("addImage", Bitmap.class)
-                            .invoke(llmInference, image);
-                } catch (NoSuchMethodException ignored) {
-                    // tasks-genai version does not support addImage — fall through to text-only
-                } catch (Exception e) {
-                    mainHandler.post(() -> listener.onError(e));
-                    return;
-                }
-            }
 
-            llmInference.generateResponseAsync(prompt, (partialResult, done) -> {
-                if (currentListener != null) {
-                    currentListener.onPartialResult(partialResult, done);
+        executor.submit(() -> {
+            try {
+                releaseActiveSession();
+
+                LlmInferenceSession.LlmInferenceSessionOptions.Builder sessionOptions =
+                        LlmInferenceSession.LlmInferenceSessionOptions.builder();
+
+                if (isMultimodal) {
+                    sessionOptions.setGraphOptions(
+                            GraphOptions.builder()
+                                    .setEnableVisionModality(true)
+                                    .build()
+                    );
                 }
-            });
-        } catch (Exception e) {
-            listener.onError(e);
+
+                activeSession = LlmInferenceSession.createFromOptions(llmInference, sessionOptions.build());
+
+                if (image != null && isMultimodal) {
+                    Bitmap scaledImage = scaleBitmapDown(image, 512);
+                    MPImage mpImage = new BitmapImageBuilder(scaledImage).build();
+                    activeSession.addImage(mpImage);
+                }
+
+                // Format the user query globally using optimal system tags depending on model family
+                String formattedQuery = formatPromptTemplate(systemPrompt, userPrompt);
+                activeSession.addQueryChunk(formattedQuery);
+
+                activeSession.generateResponseAsync(new com.google.mediapipe.tasks.genai.llminference.ProgressListener<String>() {
+                    @Override
+                    public void run(String partialResult, boolean done) {
+                        if (isCancelled) {
+                            releaseActiveSession();
+                            return;
+                        }
+                        mainHandler.post(() -> {
+                            if (currentListener != null) {
+                                currentListener.onPartialResult(partialResult, done);
+                            }
+                        });
+                        if (done) {
+                            releaseActiveSession();
+                        }
+                    }
+                });
+            } catch (Exception e) {
+                mainHandler.post(() -> {
+                    if (currentListener != null) {
+                        currentListener.onError(e);
+                    }
+                });
+            }
+        });
+    }
+
+    private String formatPromptTemplate(String systemPrompt, String userPrompt) {
+        if (currentModelPath == null) {
+            return systemPrompt + "\nUser: " + userPrompt + "\nAssistant:";
         }
+
+        String pathLower = currentModelPath.toLowerCase(Locale.getDefault());
+        if (pathLower.contains("qwen") || pathLower.contains("deepseek")) {
+            return "<|im_start|>system\n" + systemPrompt + "<|im_end|>\n" +
+                   "<|im_start|>user\n" + userPrompt + "<|im_end|>\n" +
+                   "<|im_start|>assistant\n";
+        } else if (pathLower.contains("gemma")) {
+            return "<start_of_turn>user\n" + systemPrompt + "\n\n" + userPrompt + "<end_of_turn>\n" +
+                   "<start_of_turn>model\n";
+        } else {
+            return systemPrompt + "\nUser: " + userPrompt + "\nAssistant:";
+        }
+    }
+
+    private Bitmap scaleBitmapDown(Bitmap bitmap, int maxDimension) {
+        int width = bitmap.getWidth();
+        int height = bitmap.getHeight();
+        if (width <= maxDimension && height <= maxDimension) {
+            return bitmap;
+        }
+        int newWidth, newHeight;
+        if (width > height) {
+            newWidth = maxDimension;
+            newHeight = (int) (height * ((float) maxDimension / width));
+        } else {
+            newHeight = maxDimension;
+            newWidth = (int) (width * ((float) maxDimension / height));
+        }
+        return Bitmap.createScaledBitmap(bitmap, newWidth, newHeight, true);
     }
 }

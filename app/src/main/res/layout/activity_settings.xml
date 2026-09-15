@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/dark_bg">
+    android:background="?attr/appColorBackground">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -13,7 +14,8 @@
             android:id="@+id/toolbar_settings"
             android:layout_width="match_parent"
             android:layout_height="?attr/actionBarSize"
-            android:background="@color/dark_bg"
+            android:background="?attr/appColorBackground"
+            app:titleTextColor="?attr/appTextColorPrimary"
             android:theme="@style/ThemeOverlay.AppCompat.Dark.ActionBar"/>
 
         <!-- ── APPEARANCE ── -->
@@ -21,7 +23,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="APPEARANCE"
-            android:textColor="@color/dark_text_secondary"
+            android:textColor="?attr/appTextColorSecondary"
             android:textSize="11sp"
             android:letterSpacing="0.12"
             android:paddingStart="20dp"
@@ -34,7 +36,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:background="@color/dark_surface"
+            android:background="?attr/appColorSurface"
             android:padding="16dp"
             android:layout_marginStart="12dp"
             android:layout_marginEnd="12dp">
@@ -43,12 +45,12 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="Theme"
-                android:textColor="@color/dark_text_primary"
+                android:textColor="?attr/appTextColorPrimary"
                 android:textSize="17sp"
                 android:textStyle="bold"
                 android:layout_marginBottom="12dp"/>
 
-            <!-- Dark theme option -->
+            <!-- Radio theme options -->
             <RadioGroup
                 android:id="@+id/radio_group_theme"
                 android:layout_width="match_parent"
@@ -60,8 +62,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="48dp"
                     android:text="🌙  Dark  (default)"
-                    android:textColor="@color/dark_text_primary"
-                    android:buttonTint="@color/dark_primary"
+                    android:textColor="?attr/appTextColorPrimary"
+                    android:buttonTint="?attr/appColorPrimary"
                     android:textSize="15sp"
                     android:gravity="center_vertical"/>
 
@@ -70,8 +72,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="48dp"
                     android:text="🌊  Ocean"
-                    android:textColor="@color/dark_text_primary"
-                    android:buttonTint="@color/dark_primary"
+                    android:textColor="?attr/appTextColorPrimary"
+                    android:buttonTint="?attr/appColorPrimary"
                     android:textSize="15sp"
                     android:gravity="center_vertical"/>
 
@@ -80,8 +82,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="48dp"
                     android:text="⬛  AMOLED Black"
-                    android:textColor="@color/dark_text_primary"
-                    android:buttonTint="@color/dark_primary"
+                    android:textColor="?attr/appTextColorPrimary"
+                    android:buttonTint="?attr/appColorPrimary"
                     android:textSize="15sp"
                     android:gravity="center_vertical"/>
             </RadioGroup>
@@ -92,9 +94,9 @@
                 android:layout_height="44dp"
                 android:text="Apply Theme"
                 android:textAllCaps="false"
-                android:textColor="@color/dark_bg"
+                android:textColor="?attr/appColorBackground"
                 android:textStyle="bold"
-                android:backgroundTint="@color/dark_primary"
+                android:backgroundTint="?attr/appColorPrimary"
                 android:layout_marginTop="8dp"/>
         </LinearLayout>
 
@@ -103,7 +105,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="AI BEHAVIOUR"
-            android:textColor="@color/dark_text_secondary"
+            android:textColor="?attr/appTextColorSecondary"
             android:textSize="11sp"
             android:letterSpacing="0.12"
             android:paddingStart="20dp"
@@ -115,7 +117,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:background="@color/dark_surface"
+            android:background="?attr/appColorSurface"
             android:padding="16dp"
             android:layout_marginStart="12dp"
             android:layout_marginEnd="12dp">
@@ -124,7 +126,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="System Prompt"
-                android:textColor="@color/dark_text_primary"
+                android:textColor="?attr/appTextColorPrimary"
                 android:textSize="17sp"
                 android:textStyle="bold"
                 android:layout_marginBottom="4dp"/>
@@ -133,7 +135,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="Define how the AI should behave (e.g. you are a coding expert)"
-                android:textColor="@color/dark_text_secondary"
+                android:textColor="?attr/appTextColorSecondary"
                 android:textSize="13sp"
                 android:layout_marginBottom="12dp"/>
 
@@ -142,23 +144,79 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:hint="e.g. You are a helpful assistant…"
-                android:textColor="@color/dark_text_primary"
-                android:textColorHint="@color/dark_text_secondary"
-                android:backgroundTint="@color/dark_primary"
+                android:textColor="?attr/appTextColorPrimary"
+                android:textColorHint="?attr/appTextColorSecondary"
+                android:backgroundTint="?attr/appColorPrimary"
                 android:inputType="textMultiLine"
                 android:minLines="3"
                 android:maxLines="6"/>
 
-            <Button
-                android:id="@+id/btn_save_prompt"
-                android:layout_width="wrap_content"
-                android:layout_height="44dp"
-                android:text="Save"
-                android:textAllCaps="false"
-                android:textColor="@color/dark_bg"
-                android:backgroundTint="@color/dark_primary"
-                android:layout_gravity="end"
-                android:layout_marginTop="8dp"/>
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:layout_marginTop="8dp">
+
+                <Button
+                    android:id="@+id/btn_persona_presets"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="44dp"
+                    android:text="Presets"
+                    android:textAllCaps="false"
+                    android:textColor="?attr/appColorPrimary"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_marginEnd="8dp"/>
+
+                <Button
+                    android:id="@+id/btn_save_prompt"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="44dp"
+                    android:text="Save"
+                    android:textAllCaps="false"
+                    android:textColor="?attr/appColorBackground"
+                    android:backgroundTint="?attr/appColorPrimary"/>
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- ── CHAT PREFERENCES ── -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="CHAT PREFERENCES"
+            android:textColor="?attr/appTextColorSecondary"
+            android:textSize="11sp"
+            android:letterSpacing="0.12"
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp"
+            android:paddingTop="24dp"
+            android:paddingBottom="6dp"/>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="?attr/appColorSurface"
+            android:padding="16dp"
+            android:layout_marginStart="12dp"
+            android:layout_marginEnd="12dp">
+
+            <Switch
+                android:id="@+id/switch_hide_metrics"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Hide Generation Metrics"
+                android:textColor="?attr/appTextColorPrimary"
+                android:textSize="16sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Hide token count and tokens/sec below AI messages"
+                android:textColor="?attr/appTextColorSecondary"
+                android:textSize="13sp"
+                android:layout_marginTop="4dp"/>
         </LinearLayout>
 
         <!-- ── MANAGE MODELS ── -->
@@ -166,7 +224,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="DOWNLOADED MODELS"
-            android:textColor="@color/dark_text_secondary"
+            android:textColor="?attr/appTextColorSecondary"
             android:textSize="11sp"
             android:letterSpacing="0.12"
             android:paddingStart="20dp"
@@ -181,7 +239,58 @@
             android:orientation="vertical"
             android:layout_marginStart="12dp"
             android:layout_marginEnd="12dp"
-            android:layout_marginBottom="24dp"/>
+            android:layout_marginBottom="0dp"/>
+
+        <!-- ── DANGER ZONE ── -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="DANGER ZONE"
+            android:textColor="#FF6B6B"
+            android:textSize="11sp"
+            android:letterSpacing="0.12"
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp"
+            android:paddingTop="24dp"
+            android:paddingBottom="6dp"/>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="?attr/appColorSurface"
+            android:padding="16dp"
+            android:layout_marginStart="12dp"
+            android:layout_marginEnd="12dp"
+            android:layout_marginBottom="24dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Delete Chat History"
+                android:textColor="?attr/appTextColorPrimary"
+                android:textSize="17sp"
+                android:textStyle="bold"
+                android:layout_marginBottom="4dp"/>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Permanently delete all chat sessions and message history. This cannot be undone."
+                android:textColor="?attr/appTextColorSecondary"
+                android:textSize="13sp"
+                android:layout_marginBottom="12dp"/>
+
+            <Button
+                android:id="@+id/btn_clear_history"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:text="Clear All Chats"
+                android:textAllCaps="false"
+                android:textColor="@android:color/white"
+                android:backgroundTint="#FF6B6B"
+                android:textStyle="bold"/>
+        </LinearLayout>
 
     </LinearLayout>
 </ScrollView>

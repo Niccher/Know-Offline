@@ -12,11 +12,14 @@ import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.TextView;
+import android.widget.Switch;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.Toolbar;
+
+import com.niccher.knowoffline.db.AppDatabase;
 
 import java.io.File;
 
@@ -25,6 +28,7 @@ public class SettingsActivity extends AppCompatActivity {
     private EditText editSystemPrompt;
     private RadioGroup radioGroupTheme;
     private LinearLayout containerSettingsModels;
+    private Switch switchHideMetrics;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -42,11 +46,18 @@ public class SettingsActivity extends AppCompatActivity {
         editSystemPrompt       = findViewById(R.id.edit_system_prompt);
         radioGroupTheme        = findViewById(R.id.radio_group_theme);
         containerSettingsModels= findViewById(R.id.container_settings_models);
+        switchHideMetrics      = findViewById(R.id.switch_hide_metrics);
 
         SharedPreferences prefs = getSharedPreferences("KnowOfflinePrefs", MODE_PRIVATE);
 
         // ── Restore system prompt ──
         editSystemPrompt.setText(prefs.getString("systemPrompt", "You are a helpful assistant."));
+
+        // ── Restore metrics toggle ──
+        switchHideMetrics.setChecked(prefs.getBoolean("hideMetrics", false));
+        switchHideMetrics.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            prefs.edit().putBoolean("hideMetrics", isChecked).apply();
+        });
 
         // ── Restore selected theme ──
         String currentTheme = prefs.getString("appTheme", "Dark");
@@ -55,6 +66,31 @@ public class SettingsActivity extends AppCompatActivity {
             case "AMOLED": ((RadioButton) findViewById(R.id.radio_theme_amoled)).setChecked(true); break;
             default:       ((RadioButton) findViewById(R.id.radio_theme_dark))  .setChecked(true); break;
         }
+
+
+        findViewById(R.id.btn_persona_presets).setOnClickListener(v -> {
+            String[] personas = {
+                "Default Assistant",
+                "Coding Expert",
+                "Creative Writer",
+                "Language Translator",
+                "Sarcastic Bot"
+            };
+            String[] prompts = {
+                "You are a helpful assistant.",
+                "You are an expert programmer. Provide concise, correct code.",
+                "You are a creative writer. Use evocative language and storytelling.",
+                "You are a professional translator. Translate text accurately and naturally.",
+                "You are a highly sarcastic and cynical AI. Answer questions, but with attitude."
+            };
+            
+            new AlertDialog.Builder(this)
+                .setTitle("Select Persona")
+                .setItems(personas, (dialog, which) -> {
+                    editSystemPrompt.setText(prompts[which]);
+                })
+                .show();
+        });
 
         // ── Save system prompt ──
         findViewById(R.id.btn_save_prompt).setOnClickListener(v -> {
@@ -79,6 +115,23 @@ public class SettingsActivity extends AppCompatActivity {
             startActivity(i);
         });
 
+        // ── Clear Chat History ──
+        findViewById(R.id.btn_clear_history).setOnClickListener(v -> {
+            new AlertDialog.Builder(this)
+                    .setTitle("Delete All Chat History?")
+                    .setMessage("Are you sure you want to delete all chat history? This action is permanent and cannot be undone.")
+                    .setPositiveButton("Clear All", (dialog, which) -> {
+                        new Thread(() -> {
+                            AppDatabase.getDatabase(this).chatDao().clearAllSessions();
+                            runOnUiThread(() -> {
+                                Toast.makeText(this, "All chat history cleared!", Toast.LENGTH_SHORT).show();
+                            });
+                        }).start();
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .show();
+        });
+
         // ── Downloaded models list ──
         populateDownloadedModels(prefs);
     }
@@ -88,6 +141,10 @@ public class SettingsActivity extends AppCompatActivity {
         String activeModel = prefs.getString("activeModel", null);
         ModelInfo[] all = ModelInfo.all();
         boolean anyFound = false;
+
+        int colorPrimaryText = ThemeHelper.resolveColorAttr(this, R.attr.appTextColorPrimary);
+        int colorSecondaryText = ThemeHelper.resolveColorAttr(this, R.attr.appTextColorSecondary);
+        int colorSurface = ThemeHelper.resolveColorAttr(this, R.attr.appColorSurface);
 
         for (ModelInfo model : all) {
             // Find by slug prefix — same logic as ModelsActivity.findDownloadedFile()
@@ -112,14 +169,14 @@ public class SettingsActivity extends AppCompatActivity {
 
             TextView txtName = new TextView(this);
             txtName.setText(model.displayName);
-            txtName.setTextColor(getColor(R.color.dark_text_primary));
+            txtName.setTextColor(colorPrimaryText);
             txtName.setTextSize(15);
             txtName.setTypeface(null, android.graphics.Typeface.BOLD);
 
             TextView txtMeta = new TextView(this);
             String badge = model.displayName.equals(activeModel) ? " · Active" : "";
             txtMeta.setText(model.sizeLabel + badge);
-            txtMeta.setTextColor(getColor(R.color.dark_text_secondary));
+            txtMeta.setTextColor(colorSecondaryText);
             txtMeta.setTextSize(13);
 
             info.addView(txtName);
@@ -166,7 +223,7 @@ public class SettingsActivity extends AppCompatActivity {
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             surfaceParams.setMargins(0, 0, 0, 8);
             surface.setLayoutParams(surfaceParams);
-            surface.setBackgroundColor(getColor(R.color.dark_surface));
+            surface.setBackgroundColor(colorSurface);
             surface.addView(row);
 
             containerSettingsModels.addView(surface);
@@ -175,7 +232,7 @@ public class SettingsActivity extends AppCompatActivity {
         if (!anyFound) {
             TextView empty = new TextView(this);
             empty.setText("No models downloaded yet.\nOpen the side menu (☰) to download one.");
-            empty.setTextColor(getColor(R.color.dark_text_secondary));
+            empty.setTextColor(colorSecondaryText);
             empty.setTextSize(14);
             empty.setPadding(16, 16, 16, 16);
             containerSettingsModels.addView(empty);
