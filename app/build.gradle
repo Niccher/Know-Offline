@@ -29,12 +29,10 @@ android {
     buildTypes {
         debug {
             buildConfigField "String", "HF_TOKEN", "\"${localProps.getProperty('hf.token', '')}\""
-            buildConfigField "String", "KAGGLE_TOKEN", "\"${localProps.getProperty('kaggle.token', '')}\""
         }
         release {
             // Token intentionally blank in release — see TokenConfig.java
             buildConfigField "String", "HF_TOKEN", "\"\""
-            buildConfigField "String", "KAGGLE_TOKEN", "\"\""
             optimization {
                 enable = false
             }

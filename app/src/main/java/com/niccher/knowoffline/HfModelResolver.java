@@ -110,24 +110,33 @@ public class HfModelResolver {
             }
             if (chosen == null) chosen = candidates.get(0);
 
+            // Sanitize filename against path traversal attacks (strip directory components)
+            String safeFileName = new File(chosen).getName().replaceAll("[^a-zA-Z0-9._-]", "_");
+            if (safeFileName.isEmpty()) {
+                safeFileName = "model" + model.preferredExtension;
+            }
+
             String downloadUrl = RESOLVE_BASE + model.hfRepoId + "/resolve/main/" + urlEncodePath(chosen);
             long size = headForSize(downloadUrl);
-            return new ResolvedFile(chosen, downloadUrl, size);
+            return new ResolvedFile(safeFileName, downloadUrl, size);
         }
     }
 
     public class DownloadTask {
         private final ResolvedFile resolved;
         private final File destDir;
+        private final String targetFileName;
         private final ProgressListener listener;
         private volatile boolean paused = false;
         private volatile boolean cancelled = false;
         private Thread thread;
         private long downloadedBytes = 0;
 
-        DownloadTask(ResolvedFile resolved, File destDir, ProgressListener listener) {
+        DownloadTask(ResolvedFile resolved, File destDir, String targetFileName, ProgressListener listener) {
             this.resolved = resolved;
             this.destDir = destDir;
+            this.targetFileName = (targetFileName != null && !targetFileName.isEmpty())
+                    ? targetFileName : resolved.fileName;
             this.listener = listener;
         }
 
@@ -149,7 +158,7 @@ public class HfModelResolver {
                 thread.interrupt();
             }
             new Thread(() -> {
-                File outFile = new File(destDir, resolved.fileName);
+                File outFile = new File(destDir, targetFileName);
                 if (outFile.exists()) {
                     outFile.delete();
                 }
@@ -171,7 +180,10 @@ public class HfModelResolver {
                 if (!destDir.exists() && !destDir.mkdirs()) {
                     throw new IOException("Could not create dir: " + destDir);
                 }
-                File outFile = new File(destDir, resolved.fileName);
+                File outFile = new File(destDir, targetFileName);
+                if (!outFile.getCanonicalPath().startsWith(destDir.getCanonicalPath() + File.separator)) {
+                    throw new SecurityException("Potential path traversal detected in model filename: " + targetFileName);
+                }
 
                 long existingLength = outFile.exists() ? outFile.length() : 0;
                 downloadedBytes = existingLength;
@@ -257,7 +269,11 @@ public class HfModelResolver {
     }
 
     public DownloadTask download(ResolvedFile resolved, File destDir, ProgressListener listener) {
-        DownloadTask task = new DownloadTask(resolved, destDir, listener);
+        return download(resolved, destDir, resolved.fileName, listener);
+    }
+
+    public DownloadTask download(ResolvedFile resolved, File destDir, String targetFileName, ProgressListener listener) {
+        DownloadTask task = new DownloadTask(resolved, destDir, targetFileName, listener);
         task.start();
         return task;
     }

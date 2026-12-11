@@ -61,6 +61,8 @@ public class OnboardingActivity extends AppCompatActivity {
         for (ModelInfo m : ModelInfo.all()) {
             if (m.hfRepoId.equals(repoId)) {
                 editor.putString("activeModel", m.displayName);
+                editor.putBoolean("activeModelIsMultimodal", m.isMultimodal);
+                editor.putString("activeModelPromptTemplate", m.promptTemplate != null ? m.promptTemplate : "chatml");
                 break;
             }
         }
@@ -178,6 +180,8 @@ public class OnboardingActivity extends AppCompatActivity {
                     editor.putString("modelFilePath", existingFile.getAbsolutePath());
                     editor.putString("activeModel", selectedModel.displayName);
                     editor.putBoolean("isModelDownloaded", true);
+                    editor.putBoolean("activeModelIsMultimodal", selectedModel.isMultimodal);
+                    editor.putString("activeModelPromptTemplate", selectedModel.promptTemplate != null ? selectedModel.promptTemplate : "chatml");
                     editor.apply();
                     return;
                 }
@@ -198,7 +202,7 @@ public class OnboardingActivity extends AppCompatActivity {
                 svcIntent.setAction(DownloadService.CMD_START);
                 svcIntent.putExtra(DownloadService.EXTRA_MODEL_NAME, selectedModel.displayName);
                 svcIntent.putExtra(DownloadService.EXTRA_MODEL_HF_ID, selectedModel.hfRepoId);
-                svcIntent.putExtra(DownloadService.EXTRA_HF_TOKEN, TokenConfig.getHfToken());
+                svcIntent.putExtra(DownloadService.EXTRA_HF_TOKEN, TokenConfig.getHfToken(OnboardingActivity.this));
                 svcIntent.putExtra(DownloadService.EXTRA_DEST_DIR, getFilesDir().getAbsolutePath());
 
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

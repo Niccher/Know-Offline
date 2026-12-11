@@ -25,6 +25,48 @@
             android:orientation="vertical"
             android:padding="16dp">
 
+            <!-- Device Hardware & Storage Banner -->
+            <TextView
+                android:id="@+id/txt_device_specs"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="?attr/appColorSurface"
+                android:padding="12dp"
+                android:layout_marginBottom="12dp"
+                android:text="📱 Checking device memory &amp; storage…"
+                android:textColor="?attr/appTextColorSecondary"
+                android:textSize="13sp"/>
+
+            <!-- Action buttons: Import Local Model & Run Benchmark -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:layout_marginBottom="16dp">
+
+                <Button
+                    android:id="@+id/btn_import_local_model"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="📥 Import Model"
+                    android:textAllCaps="false"
+                    android:textSize="13sp"
+                    android:layout_marginEnd="6dp"
+                    style="@style/Widget.MaterialComponents.Button.OutlinedButton" />
+
+                <Button
+                    android:id="@+id/btn_benchmark_models"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="⚡ Benchmark"
+                    android:textAllCaps="false"
+                    android:textSize="13sp"
+                    android:layout_marginStart="6dp"
+                    style="@style/Widget.MaterialComponents.Button.OutlinedButton" />
+            </LinearLayout>
+
             <!-- Section: Downloaded -->
             <TextView
                 android:id="@+id/txt_section_downloaded"

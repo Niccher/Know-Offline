@@ -62,6 +62,20 @@
                 android:layout_height="1dp"
                 android:layout_weight="1" />
 
+            <!-- Copy Response Button -->
+            <ImageButton
+                android:id="@+id/btn_copy_message"
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:padding="2dp"
+                android:scaleType="fitCenter"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:src="@android:drawable/ic_menu_save"
+                android:contentDescription="Copy response"
+                android:layout_marginEnd="8dp"
+                android:layout_gravity="center_vertical"
+                app:tint="?attr/appTextColorSecondary" />
+
             <!-- Regenerate Button (Sleeker 24dp size) -->
             <ImageButton
                 android:id="@+id/btn_regenerate"

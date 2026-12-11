@@ -66,6 +66,8 @@ public class DownloadService extends Service {
     // Concurrent tasks state mapping
     private final ConcurrentHashMap<String, HfModelResolver.DownloadTask> tasks = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, String> modelNames = new ConcurrentHashMap<>();
+    private final java.util.Set<String> resolvingRepos = ConcurrentHashMap.newKeySet();
+    private final java.util.Set<String> cancelledDuringResolve = ConcurrentHashMap.newKeySet();
     
     private NotificationManager notifManager;
     private String primaryForegroundRepoId = null;
@@ -118,10 +120,11 @@ public class DownloadService extends Service {
             return;
         }
 
-        if (tasks.containsKey(repoId)) {
-            // Already running/resolving
+        if (tasks.containsKey(repoId) || !resolvingRepos.add(repoId)) {
+            // Already running or resolving
             return;
         }
+        cancelledDuringResolve.remove(repoId);
 
         String finalModelName = modelName != null ? modelName : repoId;
         modelNames.put(repoId, finalModelName);
@@ -135,6 +138,8 @@ public class DownloadService extends Service {
             }
         }
         if (targetModel == null) {
+            resolvingRepos.remove(repoId);
+            modelNames.remove(repoId);
             org.greenrobot.eventbus.EventBus.getDefault().post(new com.niccher.knowoffline.events.DownloadErrorEvent(repoId, "Unknown model: " + repoId));
             checkServiceStop();
             return;
@@ -157,12 +162,20 @@ public class DownloadService extends Service {
                 HfModelResolver resolver = new HfModelResolver(hfToken);
                 HfModelResolver.ResolvedFile resolved = resolver.resolve(model);
 
+                if (cancelledDuringResolve.remove(repoId)) {
+                    resolvingRepos.remove(repoId);
+                    modelNames.remove(repoId);
+                    checkServiceStop();
+                    return;
+                }
+
                 String slug = model.hfRepoId.replace("/", "_");
-                File dest = new File(destDir, slug + "_" + resolved.fileName);
+                String targetFileName = slug + "_" + resolved.fileName;
+                File dest = new File(destDir, targetFileName);
 
                 updateNotification(repoId, finalModelName, "Starting download…", 0, false, false);
 
-                HfModelResolver.DownloadTask task = resolver.download(resolved, new File(destDir),
+                HfModelResolver.DownloadTask task = resolver.download(resolved, new File(destDir), targetFileName,
                         new HfModelResolver.ProgressListener() {
                     @Override
                     public void onProgress(long downloaded, long total) {
@@ -208,11 +221,14 @@ public class DownloadService extends Service {
                 });
 
                 tasks.put(repoId, task);
+                resolvingRepos.remove(repoId);
 
             } catch (Exception e) {
                 Log.e("DownloadService", "Exception resolving/starting download for " + repoId, e);
                 updateNotification(repoId, finalModelName, "Failed: " + e.getMessage(), 0, false, false);
                 
+                resolvingRepos.remove(repoId);
+                cancelledDuringResolve.remove(repoId);
                 tasks.remove(repoId);
                 modelNames.remove(repoId);
 
@@ -245,6 +261,9 @@ public class DownloadService extends Service {
     }
 
     private void handleCancel(String repoId) {
+        if (resolvingRepos.contains(repoId)) {
+            cancelledDuringResolve.add(repoId);
+        }
         HfModelResolver.DownloadTask task = tasks.remove(repoId);
         if (task != null) {
             task.cancel();
@@ -258,11 +277,16 @@ public class DownloadService extends Service {
     }
 
     private void checkServiceStop() {
-        if (tasks.isEmpty()) {
+        if (tasks.isEmpty() && resolvingRepos.isEmpty()) {
+            primaryForegroundRepoId = null;
             stopSelf();
-        } else if (primaryForegroundRepoId != null && !tasks.containsKey(primaryForegroundRepoId)) {
+        } else if (primaryForegroundRepoId != null
+                && !tasks.containsKey(primaryForegroundRepoId)
+                && !resolvingRepos.contains(primaryForegroundRepoId)) {
             // Transfer foreground status to another active task
-            String nextRepoId = tasks.keySet().iterator().next();
+            String nextRepoId = !tasks.isEmpty()
+                    ? tasks.keySet().iterator().next()
+                    : resolvingRepos.iterator().next();
             primaryForegroundRepoId = nextRepoId;
             String name = modelNames.getOrDefault(nextRepoId, nextRepoId);
             int nextNotifId = getNotificationId(nextRepoId);

@@ -45,6 +45,6 @@
         android:layout_height="match_parent"
         android:padding="8dp"
         android:clipToPadding="false"
-        tools:listitem="@layout/item_chat_accordion"/>
+        tools:listitem="@layout/item_chat_history_row"/>
 
 </LinearLayout>

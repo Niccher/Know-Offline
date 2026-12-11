@@ -22,17 +22,33 @@
             android:layout_weight="1"
             android:orientation="vertical">
 
-            <!-- Chat Title -->
-            <TextView
-                android:id="@+id/txt_history_title"
+            <!-- Chat Title & Pin indicator -->
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Chat Title"
-                android:textColor="?attr/appTextColorPrimary"
-                android:textSize="16sp"
-                android:textStyle="bold"
-                android:ellipsize="end"
-                android:maxLines="1"/>
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
+
+                <TextView
+                    android:id="@+id/txt_history_pin"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="📌 "
+                    android:textSize="14sp"
+                    android:visibility="gone"/>
+
+                <TextView
+                    android:id="@+id/txt_history_title"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Chat Title"
+                    android:textColor="?attr/appTextColorPrimary"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    android:ellipsize="end"
+                    android:maxLines="1"/>
+            </LinearLayout>
 
             <!-- Model Badge -->
             <TextView

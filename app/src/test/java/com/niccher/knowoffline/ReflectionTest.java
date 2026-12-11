@@ -20,8 +20,8 @@ public class ReflectionTest {
                     System.out.println("  " + m.toString());
                 }
             }
-        } catch (Exception e) {
-            e.printStackTrace();
+        } catch (Throwable e) {
+            System.out.println("MediaPipe native library not available in desktop JVM environment: " + e.getMessage());
         }
     }
 }

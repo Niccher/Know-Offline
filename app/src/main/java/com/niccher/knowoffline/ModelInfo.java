@@ -24,10 +24,46 @@ public class ModelInfo {
     public final String description;     // one-line description shown in drawer
     public final boolean gated;          // true if license acceptance is required on huggingface.co
     public final boolean isMultimodal;   // true if model can process images
+    public final boolean isCustom;       // true if user sideloaded
+    public final String customFilePath;  // local file path if isCustom
+    public final String promptTemplate;  // "chatml", "gemma", "llama3", "plain"
+    public final int minRamGb;           // recommended minimum device RAM in GB
 
     public ModelInfo(String displayName, String hfRepoId, String fileNameHint,
                       String preferredExtension, String sizeLabel,
                       String description, boolean gated, boolean isMultimodal) {
+        this(displayName, hfRepoId, fileNameHint, preferredExtension, sizeLabel,
+             description, gated, isMultimodal, "chatml", 4);
+    }
+
+    public ModelInfo(String displayName, String hfRepoId, String fileNameHint,
+                      String preferredExtension, String sizeLabel,
+                      String description, boolean gated, boolean isMultimodal,
+                      String promptTemplate, int minRamGb) {
+        this(displayName, hfRepoId, fileNameHint, preferredExtension, sizeLabel,
+             description, gated, isMultimodal, false, null, promptTemplate, minRamGb);
+    }
+
+    public ModelInfo(String displayName, String customFilePath, String sizeLabel,
+                     boolean isMultimodal, String promptTemplate) {
+        this(displayName,
+             "custom:" + (customFilePath != null ? new java.io.File(customFilePath).getName() : displayName),
+             "",
+             customFilePath != null && customFilePath.endsWith(".task") ? ".task" : ".litertlm",
+             sizeLabel,
+             "Custom Local Model",
+             false,
+             isMultimodal,
+             true,
+             customFilePath,
+             promptTemplate != null ? promptTemplate : "chatml",
+             4);
+    }
+
+    public ModelInfo(String displayName, String hfRepoId, String fileNameHint,
+                      String preferredExtension, String sizeLabel,
+                      String description, boolean gated, boolean isMultimodal,
+                      boolean isCustom, String customFilePath, String promptTemplate, int minRamGb) {
         this.displayName = displayName;
         this.hfRepoId = hfRepoId;
         this.fileNameHint = fileNameHint;
@@ -36,6 +72,21 @@ public class ModelInfo {
         this.description = description;
         this.gated = gated;
         this.isMultimodal = isMultimodal;
+        this.isCustom = isCustom;
+        this.customFilePath = customFilePath;
+        this.promptTemplate = promptTemplate;
+        this.minRamGb = Math.max(1, minRamGb);
+    }
+
+    public static java.util.List<ModelInfo> getAll(android.content.Context context) {
+        java.util.List<ModelInfo> list = new java.util.ArrayList<>();
+        if (context != null) {
+            for (CustomModelManager.CustomModel cm : CustomModelManager.getCustomModels(context)) {
+                list.add(cm.toModelInfo());
+            }
+        }
+        java.util.Collections.addAll(list, all());
+        return list;
     }
 
     /**
@@ -47,7 +98,7 @@ public class ModelInfo {
     public static ModelInfo[] all() {
         return new ModelInfo[]{
 
-            // Ungated — completely free, no license acceptance needed, just a valid HF token
+            // Ungated — completely free, no license acceptance needed
             new ModelInfo(
                 "Qwen 2.5 0.5B IT (Ungated)",
                 "litert-community/Qwen2.5-0.5B-Instruct",
@@ -55,7 +106,7 @@ public class ModelInfo {
                 ".task",
                 "~0.4 GB",
                 "CPU — extremely light, fast, ungated model for Android",
-                false, false
+                false, false, "chatml", 3
             ),
             new ModelInfo(
                 "Qwen 2.5 1.5B IT (Ungated)",
@@ -64,7 +115,7 @@ public class ModelInfo {
                 ".task",
                 "~1.2 GB",
                 "CPU — balanced speed/smartness, ungated model for Android",
-                false, false
+                false, false, "chatml", 4
             ),
             new ModelInfo(
                 "DeepSeek R1 Distill Qwen 1.5B (Ungated)",
@@ -73,7 +124,7 @@ public class ModelInfo {
                 ".litertlm",
                 "~1.8 GB",
                 "CPU — reasoning model, MIT licensed, ungated",
-                false, false
+                false, false, "chatml", 4
             ),
             new ModelInfo(
                 "SmolLM 135M Instruct (Ungated, test model)",
@@ -82,7 +133,7 @@ public class ModelInfo {
                 ".task",
                 "~0.1 GB",
                 "CPU — tiny, good for verifying pipeline (high hallucination)",
-                false, false
+                false, false, "chatml", 2
             ),
             new ModelInfo(
                 "SmolVLM2 2.2B Instruct (Vision, Ungated)",
@@ -91,7 +142,7 @@ public class ModelInfo {
                 ".litertlm",
                 "~1.8 GB",
                 "CPU/GPU — Fully open VLM, works immediately for vision/OCR",
-                false, true
+                false, true, "chatml", 4
             ),
             new ModelInfo(
                 "Phi 4 Mini Instruct (Ungated)",
@@ -100,7 +151,7 @@ public class ModelInfo {
                 ".litertlm",
                 "~2.2 GB",
                 "CPU — high-performance reasoning model from Microsoft",
-                false, false
+                false, false, "plain", 6
             ),
             new ModelInfo(
                 "DeepSeek R1 Distill Qwen 7B (Ungated)",
@@ -109,7 +160,7 @@ public class ModelInfo {
                 ".litertlm",
                 "~4.4 GB",
                 "CPU — powerful reasoning, requires 8GB+ RAM devices",
-                false, false
+                false, false, "chatml", 8
             ),
 
             // Gated — requires accepting license on huggingface.co first
@@ -120,7 +171,7 @@ public class ModelInfo {
                 ".litertlm",
                 "~3.7 GB",
                 "CPU/GPU — Gemma 3 vision-language model, supports image/text",
-                true, true
+                true, true, "gemma", 6
             ),
         };
     }

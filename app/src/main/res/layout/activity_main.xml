@@ -88,6 +88,41 @@
             android:paddingTop="8dp"
             android:paddingBottom="8dp">
 
+            <!-- Document preview chip (shown when local document attached) -->
+            <LinearLayout
+                android:id="@+id/layout_doc_preview"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:background="?attr/appColorSurface"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="6dp"
+                android:visibility="gone"
+                android:layout_marginBottom="8dp">
+
+                <TextView
+                    android:id="@+id/txt_doc_preview"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="wrap_content"
+                    android:text="📄 document.txt"
+                    android:textColor="?attr/appTextColorPrimary"
+                    android:textSize="13sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"/>
+
+                <ImageButton
+                    android:id="@+id/btn_remove_doc"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:layout_marginStart="8dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:src="@android:drawable/ic_menu_close_clear_cancel"
+                    android:contentDescription="Remove attached document"
+                    app:tint="?attr/appTextColorSecondary" />
+            </LinearLayout>
+
             <!-- Image preview (shown when image selected) -->
             <LinearLayout
                 android:id="@+id/layout_image_preview"
@@ -193,6 +228,16 @@
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="Voice Input"
                     android:src="@android:drawable/ic_btn_speak_now"
+                    app:tint="?attr/appTextColorSecondary" />
+
+                <ImageButton
+                    android:id="@+id/btn_attach_doc"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="8dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Attach Document"
+                    android:src="@android:drawable/ic_menu_agenda"
                     app:tint="?attr/appTextColorSecondary" />
 
                 <ImageButton
