@@ -3,7 +3,7 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:background="@color/dark_surface"
+    android:background="?attr/appColorSurface"
     android:padding="14dp"
     android:layout_marginBottom="8dp">
 
@@ -25,7 +25,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Model Name"
-                android:textColor="@color/dark_text_primary"
+                android:textColor="?attr/appTextColorPrimary"
                 android:textSize="15sp"
                 android:textStyle="bold"/>
 
@@ -34,7 +34,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="1.2 GB"
-                android:textColor="@color/dark_text_secondary"
+                android:textColor="?attr/appTextColorSecondary"
                 android:textSize="12sp"
                 android:layout_marginTop="2dp"/>
         </LinearLayout>
@@ -44,7 +44,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Active"
-            android:textColor="#131314"
+            android:textColor="?attr/appColorBackground"
             android:textSize="10sp"
             android:textStyle="bold"
             android:background="@drawable/bg_chip"
@@ -70,8 +70,8 @@
             android:text="Use This Model"
             android:textSize="12sp"
             android:textAllCaps="false"
-            android:textColor="@color/dark_bg"
-            android:backgroundTint="@color/dark_primary"
+            android:textColor="?attr/appColorBackground"
+            android:backgroundTint="?attr/appColorPrimary"
             android:layout_marginEnd="8dp"/>
 
         <Button
@@ -82,7 +82,7 @@
             android:textSize="12sp"
             android:textAllCaps="false"
             android:textColor="#FF6B6B"
-            android:backgroundTint="@color/dark_surface"/>
+            android:backgroundTint="?attr/appColorSurface"/>
     </LinearLayout>
 
 </LinearLayout>

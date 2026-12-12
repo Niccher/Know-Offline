@@ -5,15 +5,14 @@
 -->
 <data-extraction-rules>
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <!-- Only database and non-secret preferences are included; large files/models in filesDir are excluded by default -->
+        <include domain="database" path="know_offline_database"/>
+        <include domain="sharedpref" path="."/>
+        <exclude domain="sharedpref" path="KnowOfflineSecrets.xml"/>
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <include domain="database" path="know_offline_database"/>
+        <include domain="sharedpref" path="."/>
+        <exclude domain="sharedpref" path="KnowOfflineSecrets.xml"/>
     </device-transfer>
-    -->
 </data-extraction-rules>

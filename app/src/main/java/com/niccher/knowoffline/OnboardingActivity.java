@@ -1,10 +1,8 @@
 package com.niccher.knowoffline;
 
 import android.Manifest;
-import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
-import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Build;
@@ -21,7 +19,10 @@ import android.widget.Toast;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
-import androidx.localbroadcastmanager.content.LocalBroadcastManager;
+import org.greenrobot.eventbus.EventBus;
+import org.greenrobot.eventbus.Subscribe;
+import org.greenrobot.eventbus.ThreadMode;
+import com.niccher.knowoffline.events.*;
 
 import java.io.File;
 
@@ -37,61 +38,65 @@ public class OnboardingActivity extends AppCompatActivity {
 
     private String downloadingModelRepoId = null;
 
-    private final BroadcastReceiver downloadReceiver = new BroadcastReceiver() {
-        @Override
-        public void onReceive(Context ctx, Intent intent) {
-            String action = intent.getAction();
-            if (action == null) return;
 
-            switch (action) {
-                case DownloadService.ACTION_PROGRESS: {
-                    int pct = intent.getIntExtra(DownloadService.EXTRA_PCT, 0);
-                    String text = intent.getStringExtra(DownloadService.EXTRA_TEXT);
-                    progressBarModel.setProgress(pct);
-                    txtProgressState.setText("Downloading: " + text);
-                    break;
-                }
-                case DownloadService.ACTION_COMPLETE: {
-                    String path = intent.getStringExtra(DownloadService.EXTRA_FILE_PATH);
-                    String repoId = intent.getStringExtra(DownloadService.EXTRA_REPO_ID);
-                    
-                    txtProgressState.setText("Download Complete!");
-                    btnStartChatting.setVisibility(View.VISIBLE);
-                    
-                    SharedPreferences.Editor editor = getSharedPreferences("KnowOfflinePrefs", MODE_PRIVATE).edit();
-                    editor.putString("modelFilePath", path);
-                    editor.putBoolean("isModelDownloaded", true);
-                    for (ModelInfo m : ModelInfo.all()) {
-                        if (m.hfRepoId.equals(repoId)) {
-                            editor.putString("activeModel", m.displayName);
-                            break;
-                        }
-                    }
-                    editor.apply();
-                    break;
-                }
-                case DownloadService.ACTION_ERROR: {
-                    String err = intent.getStringExtra(DownloadService.EXTRA_ERROR);
-                    txtProgressState.setText("Download Failed: " + err);
-                    btnDownloadModel.setEnabled(true);
-                    radioGroupModels.setEnabled(true);
-                    for(int i = 0; i < radioGroupModels.getChildCount(); i++){
-                        radioGroupModels.getChildAt(i).setEnabled(true);
-                    }
-                    break;
-                }
-                case DownloadService.ACTION_CANCELLED: {
-                    txtProgressState.setText("Download Cancelled.");
-                    btnDownloadModel.setEnabled(true);
-                    radioGroupModels.setEnabled(true);
-                    for(int i = 0; i < radioGroupModels.getChildCount(); i++){
-                        radioGroupModels.getChildAt(i).setEnabled(true);
-                    }
-                    break;
-                }
+    @Subscribe(threadMode = ThreadMode.MAIN)
+    public void onProgressEvent(DownloadProgressEvent event) {
+        if (downloadingModelRepoId != null && !downloadingModelRepoId.equals(event.repoId)) return;
+        int pct = event.pct;
+        String text = event.text != null ? event.text : "";
+        if (pct >= 0) {
+            progressBarModel.setProgress(pct);
+            txtProgressState.setText("Downloading: " + text);
+        } else {
+            txtProgressState.setText(text.isEmpty() ? "Paused" : text);
+        }
+    }
+
+    @Subscribe(threadMode = ThreadMode.MAIN)
+    public void onCompleteEvent(DownloadCompleteEvent event) {
+        if (downloadingModelRepoId != null && !downloadingModelRepoId.equals(event.repoId)) return;
+        String path = event.filePath;
+        String repoId = event.repoId;
+        
+        txtProgressState.setText("Download Complete!");
+        btnStartChatting.setVisibility(View.VISIBLE);
+        
+        SharedPreferences.Editor editor = getSharedPreferences("KnowOfflinePrefs", MODE_PRIVATE).edit();
+        editor.putString("modelFilePath", path);
+        editor.putBoolean("isModelDownloaded", true);
+        for (ModelInfo m : ModelInfo.all()) {
+            if (m.hfRepoId.equals(repoId)) {
+                editor.putString("activeModel", m.displayName);
+                editor.putBoolean("activeModelIsMultimodal", m.isMultimodal);
+                editor.putString("activeModelPromptTemplate", m.promptTemplate != null ? m.promptTemplate : "chatml");
+                break;
             }
         }
-    };
+        editor.apply();
+    }
+
+    @Subscribe(threadMode = ThreadMode.MAIN)
+    public void onErrorEvent(DownloadErrorEvent event) {
+        if (downloadingModelRepoId != null && !downloadingModelRepoId.equals(event.repoId)) return;
+        String err = event.error;
+        txtProgressState.setText("Download Failed: " + err);
+        btnDownloadModel.setEnabled(true);
+        radioGroupModels.setEnabled(true);
+        for(int i = 0; i < radioGroupModels.getChildCount(); i++){
+            radioGroupModels.getChildAt(i).setEnabled(true);
+        }
+    }
+
+    @Subscribe(threadMode = ThreadMode.MAIN)
+    public void onCancelledEvent(DownloadCancelledEvent event) {
+        if (downloadingModelRepoId != null && !downloadingModelRepoId.equals(event.repoId)) return;
+        txtProgressState.setText("Download Cancelled.");
+        btnDownloadModel.setEnabled(true);
+        radioGroupModels.setEnabled(true);
+        for(int i = 0; i < radioGroupModels.getChildCount(); i++){
+            radioGroupModels.getChildAt(i).setEnabled(true);
+        }
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -158,21 +163,8 @@ public class OnboardingActivity extends AppCompatActivity {
                 RadioButton selectedRb = findViewById(selectedId);
                 ModelInfo selectedModel = (ModelInfo) selectedRb.getTag();
 
-                // Check if already downloaded
-                String slug = selectedModel.hfRepoId.replace("/", "_");
-                File dir = getFilesDir();
-                File existingFile = null;
-                if (dir != null && dir.exists()) {
-                    File[] files = dir.listFiles();
-                    if (files != null) {
-                        for (File f : files) {
-                            if (f.getName().startsWith(slug) && f.length() > 0) {
-                                existingFile = f;
-                                break;
-                            }
-                        }
-                    }
-                }
+                // Check if already downloaded (ignores incomplete .part files)
+                File existingFile = ModelInfo.findDownloadedFile(getFilesDir(), selectedModel);
 
                 if (existingFile != null) {
                     txtProgressState.setText("Model already downloaded!");
@@ -183,6 +175,8 @@ public class OnboardingActivity extends AppCompatActivity {
                     editor.putString("modelFilePath", existingFile.getAbsolutePath());
                     editor.putString("activeModel", selectedModel.displayName);
                     editor.putBoolean("isModelDownloaded", true);
+                    editor.putBoolean("activeModelIsMultimodal", selectedModel.isMultimodal);
+                    editor.putString("activeModelPromptTemplate", selectedModel.promptTemplate != null ? selectedModel.promptTemplate : "chatml");
                     editor.apply();
                     return;
                 }
@@ -203,7 +197,7 @@ public class OnboardingActivity extends AppCompatActivity {
                 svcIntent.setAction(DownloadService.CMD_START);
                 svcIntent.putExtra(DownloadService.EXTRA_MODEL_NAME, selectedModel.displayName);
                 svcIntent.putExtra(DownloadService.EXTRA_MODEL_HF_ID, selectedModel.hfRepoId);
-                svcIntent.putExtra(DownloadService.EXTRA_HF_TOKEN, TokenConfig.getHfToken());
+                svcIntent.putExtra(DownloadService.EXTRA_HF_TOKEN, TokenConfig.getHfToken(OnboardingActivity.this));
                 svcIntent.putExtra(DownloadService.EXTRA_DEST_DIR, getFilesDir().getAbsolutePath());
 
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -225,18 +219,15 @@ public class OnboardingActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        IntentFilter filter = new IntentFilter();
-        filter.addAction(DownloadService.ACTION_PROGRESS);
-        filter.addAction(DownloadService.ACTION_COMPLETE);
-        filter.addAction(DownloadService.ACTION_ERROR);
-        filter.addAction(DownloadService.ACTION_CANCELLED);
-        LocalBroadcastManager.getInstance(this).registerReceiver(downloadReceiver, filter);
+        if (!EventBus.getDefault().isRegistered(this)) {
+            EventBus.getDefault().register(this);
+        }
     }
 
     @Override
     protected void onPause() {
         super.onPause();
-        LocalBroadcastManager.getInstance(this).unregisterReceiver(downloadReceiver);
+        EventBus.getDefault().unregister(this);
     }
 
     private void startMainActivity() {

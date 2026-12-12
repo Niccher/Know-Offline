@@ -6,7 +6,7 @@
     android:id="@+id/drawer_layout"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/dark_bg"
+    android:background="?attr/appColorBackground"
     tools:context=".MainActivity">
 
     <!-- ═══════════════════════════════ MAIN CONTENT ═══════════════════════════════ -->
@@ -20,8 +20,8 @@
             android:layout_width="match_parent"
             android:layout_height="?attr/actionBarSize"
             android:layout_alignParentTop="true"
-            android:background="@color/dark_bg"
-            app:titleTextColor="@color/dark_text_primary"
+            android:background="?attr/appColorBackground"
+            app:titleTextColor="?attr/appTextColorPrimary"
             android:theme="@style/ThemeOverlay.AppCompat.Dark.ActionBar">
         </androidx.appcompat.widget.Toolbar>
 
@@ -39,7 +39,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Know Offline"
-                android:textColor="@color/dark_primary"
+                android:textColor="?attr/appColorPrimary"
                 android:textSize="36sp"
                 android:textStyle="bold"/>
 
@@ -48,7 +48,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:text="Your local AI assistant. Fully offline."
-                android:textColor="@color/dark_text_secondary"
+                android:textColor="?attr/appTextColorSecondary"
                 android:textSize="16sp"
                 android:textAlignment="center"/>
 
@@ -59,7 +59,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="24dp"
                 android:text="⚙ No model selected"
-                android:textColor="@color/dark_text_secondary"
+                android:textColor="?attr/appTextColorSecondary"
                 android:textSize="14sp"/>
         </LinearLayout>
 
@@ -81,12 +81,47 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_alignParentBottom="true"
-            android:background="@color/dark_bg"
+            android:background="?attr/appColorBackground"
             android:orientation="vertical"
             android:paddingStart="12dp"
             android:paddingEnd="12dp"
             android:paddingTop="8dp"
             android:paddingBottom="8dp">
+
+            <!-- Document preview chip (shown when local document attached) -->
+            <LinearLayout
+                android:id="@+id/layout_doc_preview"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:background="?attr/appColorSurface"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="6dp"
+                android:visibility="gone"
+                android:layout_marginBottom="8dp">
+
+                <TextView
+                    android:id="@+id/txt_doc_preview"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="wrap_content"
+                    android:text="📄 document.txt"
+                    android:textColor="?attr/appTextColorPrimary"
+                    android:textSize="13sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"/>
+
+                <ImageButton
+                    android:id="@+id/btn_remove_doc"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:layout_marginStart="8dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:src="@android:drawable/ic_menu_close_clear_cancel"
+                    android:contentDescription="Remove attached document"
+                    app:tint="?attr/appTextColorSecondary" />
+            </LinearLayout>
 
             <!-- Image preview (shown when image selected) -->
             <LinearLayout
@@ -114,7 +149,7 @@
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:src="@android:drawable/ic_menu_close_clear_cancel"
                     android:contentDescription="Remove image"
-                    app:tint="@color/dark_text_secondary" />
+                    app:tint="?attr/appTextColorSecondary" />
             </LinearLayout>
 
             <!-- ROW 1: Text input + Send button -->
@@ -139,8 +174,8 @@
                     android:inputType="textLongMessage|textMultiLine"
                     android:maxLines="4"
                     android:minHeight="48dp"
-                    android:textColor="@color/dark_text_primary"
-                    android:textColorHint="@color/dark_text_secondary"
+                    android:textColor="?attr/appTextColorPrimary"
+                    android:textColorHint="?attr/appTextColorSecondary"
                     android:textSize="16sp" />
 
                 <ImageButton
@@ -150,7 +185,7 @@
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="Send"
                     android:src="@android:drawable/ic_menu_send"
-                    app:tint="@color/dark_primary" />
+                    app:tint="?attr/appColorPrimary" />
             </LinearLayout>
 
             <!-- ROW 2: Action buttons -->
@@ -168,7 +203,7 @@
                     android:layout_height="36dp"
                     android:text="No model"
                     android:textSize="11sp"
-                    android:textColor="@color/dark_text_secondary"
+                    android:textColor="?attr/appTextColorSecondary"
                     android:paddingStart="10dp"
                     android:paddingEnd="10dp"
                     android:ellipsize="end"
@@ -176,8 +211,8 @@
                     android:maxWidth="180dp"
                     app:icon="@drawable/ic_change_model"
                     app:iconSize="16dp"
-                    app:iconTint="@color/dark_text_secondary"
-                    app:strokeColor="#444444"
+                    app:iconTint="?attr/appTextColorSecondary"
+                    app:strokeColor="?attr/appColorSurface"
                     app:cornerRadius="18dp" />
 
                 <View
@@ -186,13 +221,33 @@
                     android:layout_weight="1" />
 
                 <ImageButton
+                    android:id="@+id/btn_voice_input"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="8dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Voice Input"
+                    android:src="@android:drawable/ic_btn_speak_now"
+                    app:tint="?attr/appTextColorSecondary" />
+
+                <ImageButton
+                    android:id="@+id/btn_attach_doc"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="8dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Attach Document"
+                    android:src="@android:drawable/ic_menu_agenda"
+                    app:tint="?attr/appTextColorSecondary" />
+
+                <ImageButton
                     android:id="@+id/btn_attach_image"
                     android:layout_width="36dp"
                     android:layout_height="36dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="Attach Image"
                     android:src="@drawable/ic_attach_image"
-                    app:tint="@color/dark_text_secondary" />
+                    app:tint="?attr/appTextColorSecondary" />
 
             </LinearLayout>
         </LinearLayout>
@@ -205,10 +260,10 @@
         android:layout_width="wrap_content"
         android:layout_height="match_parent"
         android:layout_gravity="start"
-        android:background="@color/dark_surface"
+        android:background="?attr/appColorSurface"
         app:headerLayout="@layout/nav_header"
         app:menu="@menu/nav_menu"
-        app:itemTextColor="@color/dark_text_primary"
-        app:itemIconTint="@color/dark_text_primary" />
+        app:itemTextColor="?attr/appTextColorPrimary"
+        app:itemIconTint="?attr/appTextColorPrimary" />
 
 </androidx.drawerlayout.widget.DrawerLayout>

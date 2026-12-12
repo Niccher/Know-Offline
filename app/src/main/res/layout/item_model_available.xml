@@ -3,7 +3,9 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:padding="12dp">
+    android:background="?attr/appColorSurface"
+    android:padding="14dp"
+    android:layout_marginBottom="8dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -22,7 +24,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Phi-2"
-                android:textColor="@color/dark_text_primary"
+                android:textColor="?attr/appTextColorPrimary"
                 android:textSize="15sp"
                 android:textStyle="bold"/>
 
@@ -31,8 +33,9 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="2.8 GB"
-                android:textColor="@color/dark_text_secondary"
-                android:textSize="12sp"/>
+                android:textColor="?attr/appTextColorSecondary"
+                android:textSize="12sp"
+                android:layout_marginTop="2dp"/>
         </LinearLayout>
 
         <Button
@@ -42,8 +45,9 @@
             android:text="⬇ Download"
             android:textSize="12sp"
             android:textAllCaps="false"
-            android:textColor="@color/dark_bg"
-            android:backgroundTint="@color/dark_accent"/>
+            android:textColor="?attr/appColorBackground"
+            android:backgroundTint="?attr/appColorAccent"
+            android:textStyle="bold"/>
     </LinearLayout>
 
     <!-- Progress bar, hidden by default -->
@@ -60,7 +64,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Downloading... 0%"
-            android:textColor="@color/dark_text_secondary"
+            android:textColor="?attr/appTextColorSecondary"
             android:textSize="12sp"/>
 
         <ProgressBar
@@ -70,7 +74,7 @@
             android:layout_height="wrap_content"
             android:max="100"
             android:progress="0"
-            android:progressTint="@color/dark_accent"/>
+            android:progressTint="?attr/appColorAccent"/>
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -85,8 +89,8 @@
                 android:text="Pause"
                 android:textSize="11sp"
                 android:textAllCaps="false"
-                android:textColor="@color/dark_bg"
-                android:backgroundTint="@color/dark_primary"
+                android:textColor="?attr/appColorBackground"
+                android:backgroundTint="?attr/appColorPrimary"
                 android:paddingStart="12dp"
                 android:paddingEnd="12dp"
                 android:layout_marginEnd="8dp"/>
@@ -98,8 +102,8 @@
                 android:text="Cancel"
                 android:textSize="11sp"
                 android:textAllCaps="false"
-                android:textColor="@color/dark_text_primary"
-                android:backgroundTint="@color/dark_surface"
+                android:textColor="?attr/appTextColorPrimary"
+                android:backgroundTint="?attr/appColorBackground"
                 android:paddingStart="12dp"
                 android:paddingEnd="12dp"/>
         </LinearLayout>

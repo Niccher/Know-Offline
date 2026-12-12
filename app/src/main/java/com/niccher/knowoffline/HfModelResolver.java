@@ -1,31 +1,31 @@
 package com.niccher.knowoffline;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
+import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 
 import java.io.BufferedInputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
-/**
- * Resolves a ModelInfo's Hugging Face repo into a concrete, currently-valid
- * download URL, then downloads it with the required auth header.
- *
- * Why this exists: hardcoded "resolve/main/<filename>" URLs break whenever
- * a repo's files get renamed or re-quantized. This asks the HF API what
- * files actually exist right now and picks the best match.
- */
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
+
 public class HfModelResolver {
 
     private static final String API_BASE = "https://huggingface.co/api/models/";
     private static final String RESOLVE_BASE = "https://huggingface.co/";
+
+    private final OkHttpClient client;
+    private final Gson gson;
+    private final String hfToken;
 
     public interface ProgressListener {
         void onProgress(long bytesDownloaded, long totalBytes);
@@ -33,10 +33,6 @@ public class HfModelResolver {
         void onError(Exception e);
     }
 
-    /**
-     * Result of resolving a repo: the exact filename found and its full
-     * download URL. fileSizeBytes may be -1 if the API didn't report it.
-     */
     public static class ResolvedFile {
         public final String fileName;
         public final String downloadUrl;
@@ -49,51 +45,54 @@ public class HfModelResolver {
         }
     }
 
-    private final String hfToken;
-
-    /**
-     * @param hfToken your Hugging Face access token (read scope is enough).
-     *                Never hardcode this — see TokenConfig for how it's loaded.
-     */
     public HfModelResolver(String hfToken) {
         this.hfToken = hfToken;
+        this.client = new OkHttpClient.Builder()
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(30, TimeUnit.SECONDS)
+                .build();
+        this.gson = new Gson();
     }
 
-    /**
-     * Queries the HF API for a repo's file tree and picks the file that
-     * best matches the model's fileNameHint + preferredExtension.
-     * Must be called off the main thread.
-     */
     public ResolvedFile resolve(ModelInfo model) throws IOException {
         String apiUrl = API_BASE + model.hfRepoId;
-        HttpURLConnection conn = openConnection(apiUrl);
-
-        int status = conn.getResponseCode();
-        if (status == 401) {
-            throw new IOException("401 Unauthorized: token missing/invalid, or "
-                + (model.gated ? "you haven't accepted the license for "
-                    + model.hfRepoId + " on huggingface.co yet" : "token is bad"));
-        }
-        if (status == 403) {
-            throw new IOException("403 Forbidden: your HF account likely hasn't "
-                + "accepted the gated license for " + model.hfRepoId
-                + " — visit https://huggingface.co/" + model.hfRepoId
-                + " while logged in and accept the terms");
-        }
-        if (status != 200) {
-            throw new IOException("Unexpected HTTP " + status + " from HF API for " + model.hfRepoId);
+        
+        Request.Builder requestBuilder = new Request.Builder().url(apiUrl);
+        if (hfToken != null && !hfToken.isEmpty()) {
+            requestBuilder.addHeader("Authorization", "Bearer " + hfToken);
         }
 
-        String body = readAll(conn.getInputStream());
-        try {
-            JSONObject json = new JSONObject(body);
-            JSONArray siblings = json.getJSONArray("siblings");
+        try (Response response = client.newCall(requestBuilder.build()).execute()) {
+            if (response.code() == 401) {
+                throw new IOException("401 Unauthorized: token missing/invalid, or "
+                    + (model.gated ? "you haven't accepted the license for "
+                        + model.hfRepoId + " on huggingface.co yet" : "token is bad"));
+            }
+            if (response.code() == 403) {
+                throw new IOException("403 Forbidden: your HF account likely hasn't "
+                    + "accepted the gated license for " + model.hfRepoId
+                    + " — visit https://huggingface.co/" + model.hfRepoId
+                    + " while logged in and accept the terms");
+            }
+            if (!response.isSuccessful()) {
+                throw new IOException("Unexpected HTTP " + response.code() + " from HF API for " + model.hfRepoId);
+            }
+
+            if (response.body() == null) {
+                throw new IOException("Empty response body from HF API");
+            }
+
+            String body = response.body().string();
+            JsonObject json = gson.fromJson(body, JsonObject.class);
+            JsonArray siblings = json.getAsJsonArray("siblings");
 
             List<String> candidates = new ArrayList<>();
-            for (int i = 0; i < siblings.length(); i++) {
-                String fname = siblings.getJSONObject(i).getString("rfilename");
-                if (fname.endsWith(model.preferredExtension)) {
-                    candidates.add(fname);
+            if (siblings != null) {
+                for (JsonElement sibling : siblings) {
+                    String fname = sibling.getAsJsonObject().get("rfilename").getAsString();
+                    if (fname.endsWith(model.preferredExtension)) {
+                        candidates.add(fname);
+                    }
                 }
             }
 
@@ -102,8 +101,6 @@ public class HfModelResolver {
                     + " found in " + model.hfRepoId + " — the repo may have changed formats");
             }
 
-            // Prefer a filename containing the hint (e.g. "int4", "q8"); else fall back to
-            // the first candidate so we still return something usable.
             String chosen = null;
             for (String c : candidates) {
                 if (c.contains(model.fileNameHint)) {
@@ -113,30 +110,34 @@ public class HfModelResolver {
             }
             if (chosen == null) chosen = candidates.get(0);
 
+            // Sanitize filename against path traversal attacks (strip directory components)
+            String safeFileName = new File(chosen).getName().replaceAll("[^a-zA-Z0-9._-]", "_");
+            if (safeFileName.isEmpty()) {
+                safeFileName = "model" + model.preferredExtension;
+            }
+
             String downloadUrl = RESOLVE_BASE + model.hfRepoId + "/resolve/main/" + urlEncodePath(chosen);
             long size = headForSize(downloadUrl);
-            return new ResolvedFile(chosen, downloadUrl, size);
-
-        } catch (org.json.JSONException e) {
-            throw new IOException("Failed to parse HF API response: " + e.getMessage());
+            return new ResolvedFile(safeFileName, downloadUrl, size);
         }
     }
 
-    public static class DownloadTask {
+    public class DownloadTask {
         private final ResolvedFile resolved;
         private final File destDir;
+        private final String targetFileName;
         private final ProgressListener listener;
-        private final String hfToken;
         private volatile boolean paused = false;
         private volatile boolean cancelled = false;
         private Thread thread;
         private long downloadedBytes = 0;
 
-        DownloadTask(ResolvedFile resolved, File destDir, ProgressListener listener, String hfToken) {
+        DownloadTask(ResolvedFile resolved, File destDir, String targetFileName, ProgressListener listener) {
             this.resolved = resolved;
             this.destDir = destDir;
+            this.targetFileName = (targetFileName != null && !targetFileName.isEmpty())
+                    ? targetFileName : resolved.fileName;
             this.listener = listener;
-            this.hfToken = hfToken;
         }
 
         public void pause() {
@@ -156,11 +157,10 @@ public class HfModelResolver {
             if (thread != null) {
                 thread.interrupt();
             }
-            // Delete partial file on cancel
             new Thread(() -> {
-                File outFile = new File(destDir, resolved.fileName);
-                if (outFile.exists()) {
-                    outFile.delete();
+                File partFile = new File(destDir, targetFileName + ".part");
+                if (partFile.exists()) {
+                    partFile.delete();
                 }
             }).start();
         }
@@ -176,131 +176,142 @@ public class HfModelResolver {
         }
 
         private void runDownload() {
-            HttpURLConnection conn = null;
             try {
                 if (!destDir.exists() && !destDir.mkdirs()) {
                     throw new IOException("Could not create dir: " + destDir);
                 }
-                File outFile = new File(destDir, resolved.fileName);
+                File finalFile = new File(destDir, targetFileName);
+                File partFile = new File(destDir, targetFileName + ".part");
+                String canonicalDest = destDir.getCanonicalPath() + File.separator;
+                if (!finalFile.getCanonicalPath().startsWith(canonicalDest)
+                        || !partFile.getCanonicalPath().startsWith(canonicalDest)) {
+                    throw new SecurityException("Potential path traversal detected in model filename: " + targetFileName);
+                }
 
-                // Resume support: check if file already exists and get its length
-                long existingLength = outFile.exists() ? outFile.length() : 0;
+                long existingLength = partFile.exists() ? partFile.length() : 0;
                 downloadedBytes = existingLength;
 
-                URL url = new URL(resolved.downloadUrl);
-                conn = (HttpURLConnection) url.openConnection();
+                Request.Builder req = new Request.Builder().url(resolved.downloadUrl);
                 if (hfToken != null && !hfToken.isEmpty()) {
-                    conn.setRequestProperty("Authorization", "Bearer " + hfToken);
+                    req.addHeader("Authorization", "Bearer " + hfToken);
                 }
-                conn.setConnectTimeout(15000);
-                conn.setReadTimeout(30000);
-                conn.setInstanceFollowRedirects(true);
-
                 if (existingLength > 0) {
-                    conn.setRequestProperty("Range", "bytes=" + existingLength + "-");
+                    req.addHeader("Range", "bytes=" + existingLength + "-");
                 }
 
-                int status = conn.getResponseCode();
-                boolean isResume = (status == 206); // 206 Partial Content
+                try (Response response = client.newCall(req.build()).execute()) {
+                    int status = response.code();
+                    boolean isResume = (status == 206);
 
-                if (status == 401 || status == 403) {
-                    throw new IOException("HTTP " + status
-                        + " on download — token missing, expired, or license not accepted");
-                }
-                if (status != 200 && status != 206) {
-                    throw new IOException("Unexpected HTTP " + status + " downloading " + resolved.fileName);
-                }
-
-                long total = resolved.fileSizeBytes > 0
-                    ? resolved.fileSizeBytes
-                    : conn.getContentLengthLong();
-
-                // If not resuming, reset downloaded bytes counter
-                if (!isResume) {
-                    downloadedBytes = 0;
-                }
-
-                try (BufferedInputStream in = new BufferedInputStream(conn.getInputStream());
-                     FileOutputStream out = new FileOutputStream(outFile, isResume)) {
-                    byte[] buf = new byte[64 * 1024];
-                    int read;
-                    while (!paused && !cancelled && (read = in.read(buf)) != -1) {
-                        out.write(buf, 0, read);
-                        downloadedBytes += read;
-                        if (listener != null) {
-                            listener.onProgress(downloadedBytes, total);
+                    if (status == 416) {
+                        if (resolved.fileSizeBytes > 0 && existingLength >= resolved.fileSizeBytes) {
+                            promotePartFile(partFile, finalFile);
+                            if (listener != null) {
+                                listener.onProgress(resolved.fileSizeBytes, resolved.fileSizeBytes);
+                                listener.onComplete(finalFile);
+                            }
+                            return;
+                        } else {
+                            partFile.delete();
+                            existingLength = 0;
+                            downloadedBytes = 0;
+                            
+                            req.removeHeader("Range");
+                            try (Response retryResponse = client.newCall(req.build()).execute()) {
+                                handleDownloadResponse(retryResponse, partFile, finalFile, false);
+                            }
+                            return; // handled in handleDownloadResponse
                         }
                     }
-                }
 
-                if (cancelled) {
-                    if (outFile.exists()) outFile.delete();
-                } else if (!paused) {
-                    if (listener != null) listener.onComplete(outFile);
+                    handleDownloadResponse(response, partFile, finalFile, isResume);
                 }
             } catch (Exception e) {
                 if (!paused && !cancelled && listener != null) {
                     listener.onError(e);
                 }
-            } finally {
-                if (conn != null) conn.disconnect();
+            }
+        }
+
+        private void handleDownloadResponse(Response response, File partFile, File finalFile, boolean isResume) throws IOException {
+            int status = response.code();
+            if (status == 401 || status == 403) {
+                throw new IOException("HTTP " + status + " on download — token missing, expired, or license not accepted");
+            }
+            if (status != 200 && status != 206) {
+                throw new IOException("Unexpected HTTP " + status + " downloading " + resolved.fileName);
+            }
+
+            if (response.body() == null) {
+                throw new IOException("Empty response body downloading " + resolved.fileName);
+            }
+
+            long total = resolved.fileSizeBytes > 0 ? resolved.fileSizeBytes : response.body().contentLength();
+            if (!isResume) {
+                downloadedBytes = 0;
+            }
+
+            try (InputStream in = response.body().byteStream();
+                 FileOutputStream out = new FileOutputStream(partFile, isResume)) {
+                byte[] buf = new byte[64 * 1024];
+                int read;
+                while (!paused && !cancelled && (read = in.read(buf)) != -1) {
+                    out.write(buf, 0, read);
+                    downloadedBytes += read;
+                    if (listener != null) {
+                        listener.onProgress(downloadedBytes, total);
+                    }
+                }
+            }
+
+            if (cancelled) {
+                if (partFile.exists()) partFile.delete();
+            } else if (!paused) {
+                promotePartFile(partFile, finalFile);
+                if (listener != null) listener.onComplete(finalFile);
+            }
+        }
+
+        private void promotePartFile(File partFile, File finalFile) throws IOException {
+            if (finalFile.exists() && !finalFile.delete()) {
+                throw new IOException("Could not replace existing model file: " + finalFile.getName());
+            }
+            if (!partFile.renameTo(finalFile)) {
+                throw new IOException("Could not finalize downloaded model file: " + finalFile.getName());
             }
         }
     }
 
-    /** Downloads a resolved file to destDir/fileName, reporting progress. Returns a DownloadTask controller. */
     public DownloadTask download(ResolvedFile resolved, File destDir, ProgressListener listener) {
-        DownloadTask task = new DownloadTask(resolved, destDir, listener, hfToken);
+        return download(resolved, destDir, resolved.fileName, listener);
+    }
+
+    public DownloadTask download(ResolvedFile resolved, File destDir, String targetFileName, ProgressListener listener) {
+        DownloadTask task = new DownloadTask(resolved, destDir, targetFileName, listener);
         task.start();
         return task;
     }
 
-    // --- internals ---
-
-    private HttpURLConnection openConnection(String urlStr) throws IOException {
-        URL url = new URL(urlStr);
-        HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-        if (hfToken != null && !hfToken.isEmpty()) {
-            conn.setRequestProperty("Authorization", "Bearer " + hfToken);
-        }
-        conn.setConnectTimeout(15000);
-        conn.setReadTimeout(30000);
-        conn.setInstanceFollowRedirects(true);
-        return conn;
-    }
-
-    /** HEAD request to get Content-Length without downloading the body. */
     private long headForSize(String urlStr) {
-        try {
-            URL url = new URL(urlStr);
-            HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-            if (hfToken != null && !hfToken.isEmpty()) {
-                conn.setRequestProperty("Authorization", "Bearer " + hfToken);
-            }
-            conn.setRequestMethod("HEAD");
-            conn.setInstanceFollowRedirects(true);
-            long len = conn.getContentLengthLong();
-            conn.disconnect();
-            return len;
-        } catch (IOException e) {
-            return -1;
+        Request req = new Request.Builder()
+                .url(urlStr)
+                .head()
+                .build();
+        if (hfToken != null && !hfToken.isEmpty()) {
+            req = req.newBuilder().addHeader("Authorization", "Bearer " + hfToken).build();
         }
-    }
-
-    private static String readAll(InputStream is) throws IOException {
-        StringBuilder sb = new StringBuilder();
-        try (BufferedInputStream bis = new BufferedInputStream(is)) {
-            byte[] buf = new byte[8192];
-            int read;
-            while ((read = bis.read(buf)) != -1) {
-                sb.append(new String(buf, 0, read, StandardCharsets.UTF_8));
+        try (Response response = client.newCall(req).execute()) {
+            if (response.isSuccessful()) {
+                String lenStr = response.header("Content-Length");
+                if (lenStr != null) {
+                    return Long.parseLong(lenStr);
+                }
             }
-        }
-        return sb.toString();
+        } catch (Exception ignored) { }
+        return -1;
     }
 
     private static String urlEncodePath(String path) {
-        // Filenames can contain spaces/parentheses; encode segment-wise, keep slashes.
         String[] parts = path.split("/");
         StringBuilder out = new StringBuilder();
         for (int i = 0; i < parts.length; i++) {

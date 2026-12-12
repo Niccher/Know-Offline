@@ -1,17 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:background="@color/dark_bg"
+    android:background="?attr/appColorBackground"
     android:orientation="vertical">
 
     <androidx.appcompat.widget.Toolbar
         android:id="@+id/toolbar"
         android:layout_width="match_parent"
         android:layout_height="?attr/actionBarSize"
-        android:background="@color/dark_bg"
-        app:titleTextColor="@color/dark_text_primary"
+        android:background="?attr/appColorBackground"
+        app:titleTextColor="?attr/appTextColorPrimary"
         android:theme="@style/ThemeOverlay.AppCompat.Dark.ActionBar" />
 
     <ScrollView
@@ -25,13 +25,55 @@
             android:orientation="vertical"
             android:padding="16dp">
 
+            <!-- Device Hardware & Storage Banner -->
+            <TextView
+                android:id="@+id/txt_device_specs"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="?attr/appColorSurface"
+                android:padding="12dp"
+                android:layout_marginBottom="12dp"
+                android:text="📱 Checking device memory &amp; storage…"
+                android:textColor="?attr/appTextColorSecondary"
+                android:textSize="13sp"/>
+
+            <!-- Action buttons: Import Local Model & Run Benchmark -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:layout_marginBottom="16dp">
+
+                <Button
+                    android:id="@+id/btn_import_local_model"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="📥 Import Model"
+                    android:textAllCaps="false"
+                    android:textSize="13sp"
+                    android:layout_marginEnd="6dp"
+                    style="@style/Widget.MaterialComponents.Button.OutlinedButton" />
+
+                <Button
+                    android:id="@+id/btn_benchmark_models"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="⚡ Benchmark"
+                    android:textAllCaps="false"
+                    android:textSize="13sp"
+                    android:layout_marginStart="6dp"
+                    style="@style/Widget.MaterialComponents.Button.OutlinedButton" />
+            </LinearLayout>
+
             <!-- Section: Downloaded -->
             <TextView
                 android:id="@+id/txt_section_downloaded"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="Downloaded"
-                android:textColor="@color/dark_text_secondary"
+                android:textColor="?attr/appTextColorSecondary"
                 android:textSize="12sp"
                 android:textAllCaps="true"
                 android:letterSpacing="0.12"
@@ -49,7 +91,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="No models downloaded yet"
-                android:textColor="@color/dark_text_secondary"
+                android:textColor="?attr/appTextColorSecondary"
                 android:textSize="14sp"
                 android:paddingBottom="16dp"
                 android:visibility="gone"/>
@@ -58,7 +100,7 @@
             <View
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
-                android:background="@color/dark_surface"
+                android:background="?attr/appColorSurface"
                 android:layout_marginTop="16dp"
                 android:layout_marginBottom="16dp"/>
 
@@ -67,7 +109,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="Available for Download"
-                android:textColor="@color/dark_text_secondary"
+                android:textColor="?attr/appTextColorSecondary"
                 android:textSize="12sp"
                 android:textAllCaps="true"
                 android:letterSpacing="0.12"

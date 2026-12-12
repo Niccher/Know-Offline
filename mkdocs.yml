@@ -1,0 +1,27 @@
+site_name: Know Offline Engineering Docs
+theme:
+  name: material
+nav:
+  - Home: README.md
+  - User Guide:
+    - Setup & Run: user/setup-and-run.md
+    - Configuration: user/configuration.md
+    - Troubleshooting: user/troubleshooting.md
+  - Architecture:
+    - Overview: architecture/overview.md
+    - Communication: architecture/communication.md
+    - Data & Storage: architecture/data-and-storage.md
+    - Threat Model: architecture/threat-model.md
+  - Services:
+    - Android: services/android.md
+  - Engineering:
+    - Local Development: engineering/local-development.md
+    - Making Changes: engineering/making-changes.md
+    - Database: engineering/database.md
+    - Testing: engineering/testing.md
+    - Contributing: engineering/contributing.md
+    - Release: engineering/release.md
+  - Decisions (ADRs):
+    - 0001 On-Device MediaPipe Inference: adr/0001-on-device-mediapipe-inference.md
+    - 0002 Dynamic HF Model Resolution: adr/0002-dynamic-hf-model-resolution.md
+    - 0003 Keystore Encrypted Token Storage: adr/0003-keystore-encrypted-token-storage.md

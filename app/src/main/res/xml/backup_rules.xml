@@ -6,8 +6,8 @@
    See https://developer.android.com/about/versions/12/backup-restore
 -->
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <!-- Only database and non-secret preferences are included; large files/models in filesDir are excluded by default -->
+    <include domain="database" path="know_offline_database"/>
+    <include domain="sharedpref" path="."/>
+    <exclude domain="sharedpref" path="KnowOfflineSecrets.xml"/>
 </full-backup-content>

@@ -1,133 +1,205 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="#131314">
+    android:background="?attr/appColorBackground">
 
     <androidx.appcompat.widget.Toolbar
         android:id="@+id/toolbar_about"
         android:layout_width="match_parent"
         android:layout_height="?attr/actionBarSize"
-        android:background="#131314"
+        android:background="?attr/appColorBackground"
+        app:titleTextColor="?attr/appTextColorPrimary"
         android:theme="@style/ThemeOverlay.AppCompat.Dark.ActionBar" />
 
     <ScrollView
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:fillViewport="true">
-        
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="32dp"
+            android:padding="20dp"
             android:gravity="center_horizontal">
 
+            <!-- App Icon -->
             <ImageView
-                android:layout_width="100dp"
-                android:layout_height="100dp"
+                android:layout_width="88dp"
+                android:layout_height="88dp"
                 android:src="@mipmap/ic_launcher_round"
+                android:layout_marginTop="8dp"
                 android:contentDescription="App Icon" />
 
+            <!-- App Name -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Know Offline"
-                android:textColor="#D1E4FF"
+                android:textColor="?attr/appTextColorPrimary"
                 android:textSize="28sp"
                 android:textStyle="bold"
-                android:layout_marginTop="16dp"/>
+                android:layout_marginTop="14dp"/>
 
+            <!-- Version -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Version 1.0.0"
-                android:textColor="#8E918F"
-                android:textSize="14sp"
+                android:text="Version 1.1.0"
+                android:textColor="?attr/appColorPrimary"
+                android:textSize="13sp"
                 android:layout_marginTop="4dp"/>
-                
+
+            <!-- Tagline -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="A local, fully offline clone of modern AI chat experiences."
-                android:textColor="#C4C7C5"
-                android:textSize="16sp"
+                android:text="Your private, offline AI assistant — no cloud, no tracking, just intelligence."
+                android:textColor="?attr/appTextColorSecondary"
+                android:textSize="14sp"
                 android:textAlignment="center"
-                android:layout_marginTop="24dp"/>
+                android:layout_marginTop="12dp"
+                android:layout_marginBottom="28dp"
+                android:paddingHorizontal="8dp"/>
 
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:layout_marginTop="24dp"
-                android:layout_marginBottom="24dp"
-                android:background="#333333" />
-
-            <TextView
+            <!-- CARD: How it Works -->
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="How it Works"
-                android:textColor="#D1E4FF"
-                android:textSize="18sp"
-                android:textStyle="bold"
-                android:layout_marginBottom="8dp"/>
+                android:orientation="vertical"
+                android:background="?attr/appColorSurface"
+                android:padding="16dp"
+                android:layout_marginBottom="12dp">
 
-            <TextView
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="🧠  How it Works"
+                    android:textColor="?attr/appTextColorPrimary"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    android:layout_marginBottom="8dp"/>
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Know Offline downloads compressed Large Language Models directly to your device. Once downloaded, all AI inference runs 100% locally using Google MediaPipe — requiring zero internet connection. Your conversations never leave your device."
+                    android:textColor="?attr/appTextColorSecondary"
+                    android:textSize="13sp"
+                    android:lineSpacingExtra="3dp"/>
+            </LinearLayout>
+
+            <!-- CARD: Features -->
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Know Offline downloads highly compressed Large Language Models directly to your device storage. Once downloaded, all AI inference processing happens locally using your device's CPU, requiring zero internet connection. This guarantees complete privacy and ultra-low latency."
-                android:textColor="#C4C7C5"
-                android:textSize="14sp"
-                android:lineSpacingExtra="4dp"/>
+                android:orientation="vertical"
+                android:background="?attr/appColorSurface"
+                android:padding="16dp"
+                android:layout_marginBottom="12dp">
 
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:layout_marginTop="24dp"
-                android:layout_marginBottom="24dp"
-                android:background="#333333" />
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="✨  Features"
+                    android:textColor="?attr/appTextColorPrimary"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    android:layout_marginBottom="8dp"/>
 
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Libraries Used"
-                android:textColor="#D1E4FF"
-                android:textSize="18sp"
-                android:textStyle="bold"
-                android:layout_marginBottom="8dp"/>
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="• Markdown &amp; code block rendering with copy button\n• Offline Text-to-Speech — hear AI responses read aloud\n• Vision Language Model (VLM) support — analyze images offline\n• Response regeneration — resend prompts with one tap\n• Full-screen image viewer — tap any attached photo\n• Queued message sending — type while AI responds\n• Stop generation — cancel an active response instantly\n• Export chats as Markdown via the system share sheet\n• Model metrics per response: tokens, time, tok/s\n• Chat history with session restore\n• Clear all chats from Settings\n• 3 themes: Dark, Ocean, AMOLED"
+                    android:textColor="?attr/appTextColorSecondary"
+                    android:textSize="13sp"
+                    android:lineSpacingExtra="4dp"/>
+            </LinearLayout>
 
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="• Google MediaPipe (tasks-genai) - Local AI inference engine.\n• Android Room Database - Offline chat history persistence.\n• Material Design Components - UI System."
-                android:textColor="#C4C7C5"
-                android:textSize="14sp"
-                android:lineSpacingExtra="4dp"/>
-
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:layout_marginTop="24dp"
-                android:layout_marginBottom="24dp"
-                android:background="#333333" />
-
-            <TextView
+            <!-- CARD: Supported Models -->
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Metadata"
-                android:textColor="#D1E4FF"
-                android:textSize="18sp"
-                android:textStyle="bold"
-                android:layout_marginBottom="8dp"/>
+                android:orientation="vertical"
+                android:background="?attr/appColorSurface"
+                android:padding="16dp"
+                android:layout_marginBottom="12dp">
 
-            <TextView
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="🤖  Supported Models"
+                    android:textColor="?attr/appTextColorPrimary"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    android:layout_marginBottom="8dp"/>
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Text models: Gemma, Qwen, DeepSeek, SmolLM, Llama\nVision models: Gemma 3n (VLM), SmolVLM2, PaliGemma\n\nModels are downloaded once from Hugging Face and stored privately on your device. Gated models (Llama, Gemma) require a Hugging Face token and license acceptance."
+                    android:textColor="?attr/appTextColorSecondary"
+                    android:textSize="13sp"
+                    android:lineSpacingExtra="4dp"/>
+            </LinearLayout>
+
+            <!-- CARD: Libraries Used -->
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Developer: Niccher\nTarget SDK: 34\nMinimum SDK: 31\nArchitecture: Clean Architecture + MVVM"
-                android:textColor="#C4C7C5"
-                android:textSize="14sp"
-                android:lineSpacingExtra="4dp"/>
-                
+                android:orientation="vertical"
+                android:background="?attr/appColorSurface"
+                android:padding="16dp"
+                android:layout_marginBottom="12dp">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="📦  Libraries Used"
+                    android:textColor="?attr/appTextColorPrimary"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    android:layout_marginBottom="8dp"/>
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="• Google MediaPipe tasks-genai 0.10.35 — on-device LLM inference\n• Google MediaPipe tasks-vision 0.10.35 — VLM image processing\n• Android Room 2.6.1 — offline chat history database\n• Material Design Components 1.11.0 — UI system\n• AndroidX AppCompat, RecyclerView, LocalBroadcastManager"
+                    android:textColor="?attr/appTextColorSecondary"
+                    android:textSize="13sp"
+                    android:lineSpacingExtra="4dp"/>
+            </LinearLayout>
+
+            <!-- CARD: Metadata -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:background="?attr/appColorSurface"
+                android:padding="16dp"
+                android:layout_marginBottom="28dp">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="ℹ️  Build Info"
+                    android:textColor="?attr/appTextColorPrimary"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    android:layout_marginBottom="8dp"/>
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Developer: Niccher\nLanguage: Java 11\nMin SDK: 31 (Android 12)\nTarget SDK: 34 (Android 14)\nDatabase Schema: v4\nLicense: MIT"
+                    android:textColor="?attr/appTextColorSecondary"
+                    android:textSize="13sp"
+                    android:lineSpacingExtra="4dp"/>
+            </LinearLayout>
+
         </LinearLayout>
     </ScrollView>
 

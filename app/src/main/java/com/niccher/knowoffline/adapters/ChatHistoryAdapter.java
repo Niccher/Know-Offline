@@ -22,16 +22,17 @@ public class ChatHistoryAdapter extends RecyclerView.Adapter<ChatHistoryAdapter.
     public interface OnSessionClickListener {
         void onSessionClick(ChatSession session);
         void onDeleteClick(ChatSession session);
+        void onSessionLongClick(ChatSession session);
     }
 
     private final List<ChatSession> sessions;
     private final OnSessionClickListener listener;
-    private static final SimpleDateFormat sdf =
-            new SimpleDateFormat("MMM d, yyyy  h:mm a", Locale.getDefault());
+    private final SimpleDateFormat sdf;
 
     public ChatHistoryAdapter(List<ChatSession> sessions, OnSessionClickListener listener) {
         this.sessions = sessions;
         this.listener = listener;
+        this.sdf = new SimpleDateFormat("MMM d, yyyy  h:mm a", Locale.getDefault());
     }
 
     @NonNull
@@ -46,11 +47,17 @@ public class ChatHistoryAdapter extends RecyclerView.Adapter<ChatHistoryAdapter.
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
         ChatSession session = sessions.get(position);
         holder.txtTitle.setText(session.title);
+        holder.txtPin.setVisibility(session.isPinned ? View.VISIBLE : View.GONE);
         holder.txtTime.setText(sdf.format(new Date(session.createdAt)));
         holder.txtModel.setText(session.modelUsed != null ? session.modelUsed : "Unknown");
         
         holder.itemView.setOnClickListener(v -> {
             if (listener != null) listener.onSessionClick(session);
+        });
+
+        holder.itemView.setOnLongClickListener(v -> {
+            if (listener != null) listener.onSessionLongClick(session);
+            return true;
         });
 
         holder.btnDelete.setOnClickListener(v -> {
@@ -64,12 +71,13 @@ public class ChatHistoryAdapter extends RecyclerView.Adapter<ChatHistoryAdapter.
     }
 
     static class ViewHolder extends RecyclerView.ViewHolder {
-        TextView txtTitle, txtTime, txtModel;
+        TextView txtTitle, txtPin, txtTime, txtModel;
         ImageButton btnDelete;
 
         ViewHolder(View v) {
             super(v);
             txtTitle = v.findViewById(R.id.txt_history_title);
+            txtPin   = v.findViewById(R.id.txt_history_pin);
             txtTime  = v.findViewById(R.id.txt_history_time);
             txtModel = v.findViewById(R.id.txt_history_model);
             btnDelete = v.findViewById(R.id.btn_delete_chat);
