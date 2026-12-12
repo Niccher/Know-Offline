@@ -1,0 +1,10 @@
+# Copy this file to `local.properties` (never commit `local.properties` to Git).
+# Android Studio automatically populates `sdk.dir` when you open the project.
+
+sdk.dir=/path/to/your/Android/Sdk
+
+# Optional: Hugging Face read-only token for gated models (e.g., Gemma 3n) in DEBUG builds only.
+# Free/ungated models work without any token.
+# Release builds intentionally strip BuildConfig.HF_TOKEN to ""; end users enter their own
+# token inside Settings, where it is encrypted at rest with Android Keystore AES-256-GCM.
+# hf.token=hf_your_read_only_token_here

@@ -90,6 +90,29 @@ public class ModelInfo {
     }
 
     /**
+     * Finds a completed local model binary for {@code model} in {@code dir},
+     * explicitly ignoring incomplete {@code .part} download files and zero-byte files.
+     */
+    public static java.io.File findDownloadedFile(java.io.File dir, ModelInfo model) {
+        if (model == null) return null;
+        if (model.isCustom && model.customFilePath != null) {
+            java.io.File cf = new java.io.File(model.customFilePath);
+            return (cf.exists() && cf.isFile() && cf.length() > 0 && !cf.getName().endsWith(".part")) ? cf : null;
+        }
+        if (dir == null || !dir.exists() || model.hfRepoId == null) return null;
+        String slug = model.hfRepoId.replace("/", "_");
+        java.io.File[] files = dir.listFiles();
+        if (files == null) return null;
+        for (java.io.File f : files) {
+            String name = f.getName();
+            if (f.isFile() && name.startsWith(slug) && !name.endsWith(".part") && f.length() > 0) {
+                return f;
+            }
+        }
+        return null;
+    }
+
+    /**
      * All supported models, sourced from the official litert-community
      * org on Hugging Face (Google's pre-converted MediaPipe/LiteRT models).
      * Add new entries here — filenames are resolved dynamically, so you

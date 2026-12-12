@@ -13,9 +13,9 @@
 
 ---
 
-> **Hobby Project & Work in Progress:** Know Offline started as a personal hobby project to run modern LLMs privately on Android without cloud servers. Although it is still a work in progress, its indexed SQLite storage, bounded context windows, resumable streaming downloads, and explicit native memory management are designed so it can scale cleanly to larger chat histories, bigger local models, and richer multimodal data. **Fellow coders are very welcome to help!** See [CONTRIBUTING.md](CONTRIBUTING.md).
+> **Hobby Project & Work in Progress:** Know Offline started as a personal hobby project built for individuals and small groups (e.g., family members up to ~20 users) who want private AI without cloud servers. Because every phone runs its own local model and sandboxed SQLite database, it scales effortlessly to any number of users with **zero shared server state and zero risk of cross-user data mix-up**. **Fellow coders are warmly welcome to contribute!** See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-**Standalone repository:** This project has no separate backend, web server, or Docker containers. All inference, storage, document extraction, backup/restore, and benchmarking run locally on the Android device. The only external network call is HTTPS to Hugging Face Hub for optional model downloads.
+**Standalone repository:** No separate backend, web server, or Docker containers exist in this repo. The only external network call is HTTPS to Hugging Face Hub for one-time model downloads. (Optional BYOK frontier cloud models and optional sync backends are documented as future roadmap patterns in [docs/architecture/overview.md](docs/architecture/overview.md).)
 
 **If you only need to build and run the app, this page is enough.**  
 Software engineers & contributors: [docs/README.md](docs/README.md).
@@ -25,11 +25,11 @@ Software engineers & contributors: [docs/README.md](docs/README.md).
 | Layer | Technology | What it does |
 |-------|------------|--------------|
 | Language & Platform | Java 11 · Android SDK 31–35 (AGP 9.2.1) | Native Android app (Material Components XML UI, Material You) |
-| On-Device LLM & Vision | MediaPipe Tasks GenAI & Vision (`0.10.35`) | Runs `.task` and `.litertlm` LLMs/VLMs locally on CPU or GPU |
+| On-Device LLM & Vision | MediaPipe Tasks GenAI & Vision (`0.10.35`) | Runs `.task` (`q8`) and `.litertlm` (`int4`) LLMs/VLMs locally on CPU/GPU |
 | Local Database | AndroidX Room (`2.6.1`) / SQLite | Indexed, migration-safe storage for sessions, messages, and stats |
-| Networking & Downloads | OkHttp3 (`4.12.0`) · Gson (`2.11.0`) | Resolves Hugging Face repos and streams resumable HTTP Range downloads |
+| Networking & Downloads | OkHttp3 (`4.12.0`) · Gson (`2.11.0`) | Dynamic Hugging Face resolution + atomic `.part` resumable downloads |
 | Local IPC | Greenrobot EventBus (`3.3.1`) | Decouples foreground `DownloadService` progress from UI Activities |
-| Security | Android Keystore (AES-256-GCM) | Encrypts user-supplied Hugging Face tokens at rest (excluded from cloud backup) |
+| Security | Android Keystore (AES-256-GCM) | Encrypts user-supplied HF tokens at rest (excluded from cloud backup) |
 
 ## How Containers & Components Interact
 
@@ -50,59 +50,54 @@ flowchart LR
   DL -->|"Resumable .task/.litertlm"| HF
 ```
 
+## Security First: Clone & Build in Android Studio
+
+For maximum security, **clone this repository and build the APK yourself in Android Studio** (or via Gradle) rather than installing untrusted third-party APKs. Building locally lets you inspect the source, sign with your own keystore, and keep `local.properties` strictly on your machine. Source snapshots are also available via GitHub **Release tags** (`.zip` / `.tar.gz`), while `git clone` is recommended for pulling updates.
+
 ## Prerequisites
 
 - **Android device or emulator** running Android 12+ (API 31+) with 4–8 GB+ RAM and 2–5 GB free storage
-- **JDK 11+** (or Android Studio Ladybug+)
-- **Hugging Face token (optional):** Free/ungated models (Qwen 2.5, DeepSeek R1 Distill, SmolVLM2, Phi 4 Mini) work without a token. A [read-only HF token](https://huggingface.co/settings/tokens) is only needed for gated models (e.g., Gemma 3n) and can be entered inside **Settings** or in `local.properties`.
+- **Android Studio (Ladybug+)** with **JDK 11+**
+- **Hugging Face token (optional):** Ungated models (`Qwen 2.5`, `DeepSeek R1 Distill`, `SmolVLM2`, `Phi 4 Mini`) work without a token. A [read-only HF token](https://huggingface.co/settings/tokens) is only needed for gated models (e.g., `Gemma 3n`).
 
 ## Setup and Run
 
-1. Clone the repository and switch to the active branch:
+1. Clone the repository:
    ```bash
    git clone https://github.com/Niccher/Know-Offline.git
    cd Know-Offline
    ```
-2. *(Optional, for gated models in debug builds)* Add your Hugging Face token to `local.properties`:
-   ```bash
-   echo "hf.token=hf_your_read_token_here" >> local.properties
-   ```
-3. Build the debug APK:
+2. Open in **Android Studio** (auto-creates `local.properties` with `sdk.dir`), or copy [local.properties.example](local.properties.example) to `local.properties` (never committed).
+3. Build and install on your device/emulator:
    ```bash
    ./gradlew assembleDebug
-   ```
-4. Install on a connected device or emulator:
-   ```bash
    ./gradlew installDebug
    ```
-5. Launch **Know Offline**, complete onboarding by downloading a model (or sideloading a local `.task`/`.litertlm` file), and start chatting offline.
+4. Launch **Know Offline**, download a model (default `q8` `.task` for fast 0.5B–1.5B models or `int4` `.litertlm` for 1.5B–7B reasoning/vision models), and chat offline.
 
-## Configuration Users May Change
+## Configuration & Key Storage
 
-| Setting / Variable | Where | Required | Purpose |
-|--------------------|-------|----------|---------|
-| Personal HF Token | In-app **Settings** (or `hf.token` in `local.properties`) | Only for gated models | Authenticates gated Hugging Face model downloads |
-| Backend & Sampling | In-app **Settings** | No | CPU/GPU/Auto backend, temperature, top-K, top-P, max tokens, context turns |
-| Theme & Persona | In-app **Settings** | No | Dark/Ocean/AMOLED theme and system prompt presets |
+| Setting / Variable | Where | Required | How it is stored |
+|--------------------|-------|----------|------------------|
+| Personal HF Token | In-app **Settings** | Only for gated models | Encrypted at rest via **Android Keystore AES-256-GCM** (`KnowOfflineSecrets`, excluded from Auto-Backup) |
+| `hf.token` | `local.properties` (see [local.properties.example](local.properties.example)) | No | Debug build fallback only; intentionally blank (`""`) in release builds |
+| Backend & Sampling | In-app **Settings** | No | Local `KnowOfflinePrefs` (`AUTO`/`CPU`/`GPU`, temp, top-K/P, max tokens, context turns) |
 
 Full reference: [docs/user/configuration.md](docs/user/configuration.md).
 
 ## Something Went Wrong?
 
-- **Gated model returns HTTP 401/403:** Accept the model's license on HuggingFace.co and save a valid read-only token in **Settings**.
-- **Out-of-memory crash on large models:** Switch to a smaller model (e.g., Qwen 2.5 0.5B/1.5B) or lower **Max Tokens** in **Settings**.
-- **Download stalls or fails:** Check connectivity and tap **Resume**—downloads use HTTP Range requests to continue from where they stopped.
+- **Gated model returns HTTP 401/403:** Accept the license on HuggingFace.co and save a valid read-only token in **Settings**.
+- **Out-of-memory on large models:** Pick a smaller model (e.g., `Qwen 2.5 0.5B`/`1.5B`) or lower **Max Tokens** in **Settings**.
+- **Download interrupted:** Tap **Resume**—incomplete `.part` files resume cleanly via HTTP Range requests.
 
 Details: [docs/user/troubleshooting.md](docs/user/troubleshooting.md).
 
 ## Contributing & Engineering Docs
 
-Want to help build Know Offline? Read [CONTRIBUTING.md](CONTRIBUTING.md) and explore the engineering docs:
-
-- Engineering home: [docs/README.md](docs/README.md)
-- Architecture & scaling: [docs/architecture/overview.md](docs/architecture/overview.md)
-- Component communication: [docs/architecture/communication.md](docs/architecture/communication.md)
-- Making changes safely: [docs/engineering/making-changes.md](docs/engineering/making-changes.md)
+- Engineering home: [docs/README.md](docs/README.md) · Contributing: [CONTRIBUTING.md](CONTRIBUTING.md)
+- Architecture, scaling & data governance: [docs/architecture/overview.md](docs/architecture/overview.md)
+- Quantization & Android service guide: [docs/services/android.md](docs/services/android.md)
 
 ## License
 

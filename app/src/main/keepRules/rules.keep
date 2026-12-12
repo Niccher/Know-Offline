@@ -1,12 +1,16 @@
-# Add project specific R8 rules here.
-# AGP will combine all keep rule files in src/main/keepRules to pass to R8
-#
-# For more details, see
-#   https://d.android.com/r/tools/r8/keep-rules
+# Project-specific R8 / ProGuard keep rules for Know Offline
+# AGP combines all keep rule files in src/main/keepRules when R8 optimization is enabled.
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Greenrobot EventBus: preserve @Subscribe methods and event payloads
+-keepattributes *Annotation*
+-keepclassmembers class * {
+    @org.greenrobot.eventbus.Subscribe <methods>;
+}
+-keep enum org.greenrobot.eventbus.ThreadMode { *; }
+-keep class com.niccher.knowoffline.events.** { *; }
+
+# Gson: preserve fields and no-arg constructors on serialized backup and custom model DTOs
+-keep class com.niccher.knowoffline.BackupRestoreManager$BackupPayload { *; }
+-keep class com.niccher.knowoffline.BackupRestoreManager$BackupSession { *; }
+-keep class com.niccher.knowoffline.BackupRestoreManager$BackupMessage { *; }
+-keep class com.niccher.knowoffline.CustomModelManager$CustomModel { *; }

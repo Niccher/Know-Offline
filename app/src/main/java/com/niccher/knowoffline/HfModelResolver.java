@@ -158,9 +158,9 @@ public class HfModelResolver {
                 thread.interrupt();
             }
             new Thread(() -> {
-                File outFile = new File(destDir, targetFileName);
-                if (outFile.exists()) {
-                    outFile.delete();
+                File partFile = new File(destDir, targetFileName + ".part");
+                if (partFile.exists()) {
+                    partFile.delete();
                 }
             }).start();
         }
@@ -180,12 +180,15 @@ public class HfModelResolver {
                 if (!destDir.exists() && !destDir.mkdirs()) {
                     throw new IOException("Could not create dir: " + destDir);
                 }
-                File outFile = new File(destDir, targetFileName);
-                if (!outFile.getCanonicalPath().startsWith(destDir.getCanonicalPath() + File.separator)) {
+                File finalFile = new File(destDir, targetFileName);
+                File partFile = new File(destDir, targetFileName + ".part");
+                String canonicalDest = destDir.getCanonicalPath() + File.separator;
+                if (!finalFile.getCanonicalPath().startsWith(canonicalDest)
+                        || !partFile.getCanonicalPath().startsWith(canonicalDest)) {
                     throw new SecurityException("Potential path traversal detected in model filename: " + targetFileName);
                 }
 
-                long existingLength = outFile.exists() ? outFile.length() : 0;
+                long existingLength = partFile.exists() ? partFile.length() : 0;
                 downloadedBytes = existingLength;
 
                 Request.Builder req = new Request.Builder().url(resolved.downloadUrl);
@@ -202,25 +205,26 @@ public class HfModelResolver {
 
                     if (status == 416) {
                         if (resolved.fileSizeBytes > 0 && existingLength >= resolved.fileSizeBytes) {
+                            promotePartFile(partFile, finalFile);
                             if (listener != null) {
                                 listener.onProgress(resolved.fileSizeBytes, resolved.fileSizeBytes);
-                                listener.onComplete(outFile);
+                                listener.onComplete(finalFile);
                             }
                             return;
                         } else {
-                            outFile.delete();
+                            partFile.delete();
                             existingLength = 0;
                             downloadedBytes = 0;
                             
                             req.removeHeader("Range");
                             try (Response retryResponse = client.newCall(req.build()).execute()) {
-                                handleDownloadResponse(retryResponse, outFile, false);
+                                handleDownloadResponse(retryResponse, partFile, finalFile, false);
                             }
                             return; // handled in handleDownloadResponse
                         }
                     }
 
-                    handleDownloadResponse(response, outFile, isResume);
+                    handleDownloadResponse(response, partFile, finalFile, isResume);
                 }
             } catch (Exception e) {
                 if (!paused && !cancelled && listener != null) {
@@ -229,7 +233,7 @@ public class HfModelResolver {
             }
         }
 
-        private void handleDownloadResponse(Response response, File outFile, boolean isResume) throws IOException {
+        private void handleDownloadResponse(Response response, File partFile, File finalFile, boolean isResume) throws IOException {
             int status = response.code();
             if (status == 401 || status == 403) {
                 throw new IOException("HTTP " + status + " on download — token missing, expired, or license not accepted");
@@ -248,7 +252,7 @@ public class HfModelResolver {
             }
 
             try (InputStream in = response.body().byteStream();
-                 FileOutputStream out = new FileOutputStream(outFile, isResume)) {
+                 FileOutputStream out = new FileOutputStream(partFile, isResume)) {
                 byte[] buf = new byte[64 * 1024];
                 int read;
                 while (!paused && !cancelled && (read = in.read(buf)) != -1) {
@@ -261,9 +265,19 @@ public class HfModelResolver {
             }
 
             if (cancelled) {
-                if (outFile.exists()) outFile.delete();
+                if (partFile.exists()) partFile.delete();
             } else if (!paused) {
-                if (listener != null) listener.onComplete(outFile);
+                promotePartFile(partFile, finalFile);
+                if (listener != null) listener.onComplete(finalFile);
+            }
+        }
+
+        private void promotePartFile(File partFile, File finalFile) throws IOException {
+            if (finalFile.exists() && !finalFile.delete()) {
+                throw new IOException("Could not replace existing model file: " + finalFile.getName());
+            }
+            if (!partFile.renameTo(finalFile)) {
+                throw new IOException("Could not finalize downloaded model file: " + finalFile.getName());
             }
         }
     }

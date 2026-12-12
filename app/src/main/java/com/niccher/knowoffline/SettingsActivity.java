@@ -492,19 +492,7 @@ public class SettingsActivity extends AppCompatActivity {
     }
 
     private File findDownloadedFile(ModelInfo model) {
-        if (model.isCustom && model.customFilePath != null) {
-            File cf = new File(model.customFilePath);
-            return (cf.exists() && cf.length() > 0) ? cf : null;
-        }
-        String slug = model.hfRepoId.replace("/", "_");
-        File dir = getFilesDir();
-        if (dir == null || !dir.exists()) return null;
-        File[] files = dir.listFiles();
-        if (files == null) return null;
-        for (File f : files) {
-            if (f.getName().startsWith(slug) && f.length() > 0) return f;
-        }
-        return null;
+        return ModelInfo.findDownloadedFile(getFilesDir(), model);
     }
 
     @Override

@@ -41,14 +41,20 @@ public class OnboardingActivity extends AppCompatActivity {
 
     @Subscribe(threadMode = ThreadMode.MAIN)
     public void onProgressEvent(DownloadProgressEvent event) {
+        if (downloadingModelRepoId != null && !downloadingModelRepoId.equals(event.repoId)) return;
         int pct = event.pct;
-        String text = event.text;
-        progressBarModel.setProgress(pct);
-        txtProgressState.setText("Downloading: " + text);
+        String text = event.text != null ? event.text : "";
+        if (pct >= 0) {
+            progressBarModel.setProgress(pct);
+            txtProgressState.setText("Downloading: " + text);
+        } else {
+            txtProgressState.setText(text.isEmpty() ? "Paused" : text);
+        }
     }
 
     @Subscribe(threadMode = ThreadMode.MAIN)
     public void onCompleteEvent(DownloadCompleteEvent event) {
+        if (downloadingModelRepoId != null && !downloadingModelRepoId.equals(event.repoId)) return;
         String path = event.filePath;
         String repoId = event.repoId;
         
@@ -71,6 +77,7 @@ public class OnboardingActivity extends AppCompatActivity {
 
     @Subscribe(threadMode = ThreadMode.MAIN)
     public void onErrorEvent(DownloadErrorEvent event) {
+        if (downloadingModelRepoId != null && !downloadingModelRepoId.equals(event.repoId)) return;
         String err = event.error;
         txtProgressState.setText("Download Failed: " + err);
         btnDownloadModel.setEnabled(true);
@@ -82,6 +89,7 @@ public class OnboardingActivity extends AppCompatActivity {
 
     @Subscribe(threadMode = ThreadMode.MAIN)
     public void onCancelledEvent(DownloadCancelledEvent event) {
+        if (downloadingModelRepoId != null && !downloadingModelRepoId.equals(event.repoId)) return;
         txtProgressState.setText("Download Cancelled.");
         btnDownloadModel.setEnabled(true);
         radioGroupModels.setEnabled(true);
@@ -155,21 +163,8 @@ public class OnboardingActivity extends AppCompatActivity {
                 RadioButton selectedRb = findViewById(selectedId);
                 ModelInfo selectedModel = (ModelInfo) selectedRb.getTag();
 
-                // Check if already downloaded
-                String slug = selectedModel.hfRepoId.replace("/", "_");
-                File dir = getFilesDir();
-                File existingFile = null;
-                if (dir != null && dir.exists()) {
-                    File[] files = dir.listFiles();
-                    if (files != null) {
-                        for (File f : files) {
-                            if (f.getName().startsWith(slug) && f.length() > 0) {
-                                existingFile = f;
-                                break;
-                            }
-                        }
-                    }
-                }
+                // Check if already downloaded (ignores incomplete .part files)
+                File existingFile = ModelInfo.findDownloadedFile(getFilesDir(), selectedModel);
 
                 if (existingFile != null) {
                     txtProgressState.setText("Model already downloaded!");

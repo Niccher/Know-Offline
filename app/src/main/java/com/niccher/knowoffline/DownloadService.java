@@ -63,6 +63,17 @@ public class DownloadService extends Service {
     public static final String EXTRA_HF_TOKEN    = "hf_token";
     public static final String EXTRA_DEST_DIR    = "dest_dir";
 
+    // Process-wide active download registry so UI Activities can re-sync on resume
+    private static final java.util.Set<String> activeRepoIds = ConcurrentHashMap.newKeySet();
+
+    public static boolean isDownloading(String repoId) {
+        return repoId != null && activeRepoIds.contains(repoId);
+    }
+
+    public static java.util.Set<String> getActiveRepoIds() {
+        return java.util.Collections.unmodifiableSet(new java.util.HashSet<>(activeRepoIds));
+    }
+
     // Concurrent tasks state mapping
     private final ConcurrentHashMap<String, HfModelResolver.DownloadTask> tasks = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, String> modelNames = new ConcurrentHashMap<>();
@@ -125,6 +136,7 @@ public class DownloadService extends Service {
             return;
         }
         cancelledDuringResolve.remove(repoId);
+        activeRepoIds.add(repoId);
 
         String finalModelName = modelName != null ? modelName : repoId;
         modelNames.put(repoId, finalModelName);
@@ -139,6 +151,7 @@ public class DownloadService extends Service {
         }
         if (targetModel == null) {
             resolvingRepos.remove(repoId);
+            activeRepoIds.remove(repoId);
             modelNames.remove(repoId);
             org.greenrobot.eventbus.EventBus.getDefault().post(new com.niccher.knowoffline.events.DownloadErrorEvent(repoId, "Unknown model: " + repoId));
             checkServiceStop();
@@ -164,6 +177,7 @@ public class DownloadService extends Service {
 
                 if (cancelledDuringResolve.remove(repoId)) {
                     resolvingRepos.remove(repoId);
+                    activeRepoIds.remove(repoId);
                     modelNames.remove(repoId);
                     checkServiceStop();
                     return;
@@ -199,6 +213,7 @@ public class DownloadService extends Service {
                         notifManager.cancel(getNotificationId(repoId));
 
                         tasks.remove(repoId);
+                        activeRepoIds.remove(repoId);
                         modelNames.remove(repoId);
 
                         org.greenrobot.eventbus.EventBus.getDefault().post(new com.niccher.knowoffline.events.DownloadCompleteEvent(repoId, dest.getAbsolutePath()));
@@ -212,6 +227,7 @@ public class DownloadService extends Service {
                         updateNotification(repoId, finalModelName, "Download failed: " + e.getMessage(), 0, false, false);
                         
                         tasks.remove(repoId);
+                        activeRepoIds.remove(repoId);
                         modelNames.remove(repoId);
 
                         org.greenrobot.eventbus.EventBus.getDefault().post(new com.niccher.knowoffline.events.DownloadErrorEvent(repoId, e.getMessage()));
@@ -230,6 +246,7 @@ public class DownloadService extends Service {
                 resolvingRepos.remove(repoId);
                 cancelledDuringResolve.remove(repoId);
                 tasks.remove(repoId);
+                activeRepoIds.remove(repoId);
                 modelNames.remove(repoId);
 
                 org.greenrobot.eventbus.EventBus.getDefault().post(new com.niccher.knowoffline.events.DownloadErrorEvent(repoId, e.getMessage()));
@@ -268,6 +285,7 @@ public class DownloadService extends Service {
         if (task != null) {
             task.cancel();
         }
+        activeRepoIds.remove(repoId);
         modelNames.remove(repoId);
         notifManager.cancel(getNotificationId(repoId));
         
@@ -385,6 +403,9 @@ public class DownloadService extends Service {
             task.pause();
         }
         tasks.clear();
+        resolvingRepos.clear();
+        cancelledDuringResolve.clear();
+        activeRepoIds.clear();
         modelNames.clear();
     }
 }

@@ -156,4 +156,45 @@ public class FeatureCapabilitiesTest {
         Assert.assertTrue(html.contains("<b>bold</b>"));
         Assert.assertTrue(html.contains("<i>italic</i>"));
     }
+
+    @Test
+    public void testFindDownloadedFileIgnoresPartAndEmptyFiles() throws IOException {
+        java.io.File tempDir = java.nio.file.Files.createTempDirectory("knowoffline_models").toFile();
+        try {
+            ModelInfo model = ModelInfo.all()[0]; // litert-community/Qwen2.5-0.5B-Instruct
+            String slug = model.hfRepoId.replace("/", "_");
+
+            // 1. Incomplete .part file must be ignored
+            java.io.File partFile = new java.io.File(tempDir, slug + "_q8.task.part");
+            java.nio.file.Files.write(partFile.toPath(), new byte[]{1, 2, 3, 4});
+            Assert.assertNull("Incomplete .part download must not be reported as downloaded",
+                    ModelInfo.findDownloadedFile(tempDir, model));
+
+            // 2. Zero-byte file must be ignored
+            java.io.File emptyFile = new java.io.File(tempDir, slug + "_q8.task");
+            Assert.assertTrue(emptyFile.createNewFile());
+            Assert.assertNull("Zero-byte file must not be reported as downloaded",
+                    ModelInfo.findDownloadedFile(tempDir, model));
+
+            // 3. Non-empty finalized file must be matched
+            java.nio.file.Files.write(emptyFile.toPath(), new byte[]{10, 20, 30, 40});
+            java.io.File found = ModelInfo.findDownloadedFile(tempDir, model);
+            Assert.assertNotNull(found);
+            Assert.assertEquals(emptyFile.getName(), found.getName());
+        } finally {
+            java.io.File[] children = tempDir.listFiles();
+            if (children != null) {
+                for (java.io.File f : children) f.delete();
+            }
+            tempDir.delete();
+        }
+    }
+
+    @Test
+    public void testImageDownsamplingSampleSizeCalculation() {
+        Assert.assertEquals(1, MainActivity.calculateInSampleSize(400, 300, 512));
+        Assert.assertEquals(1, MainActivity.calculateInSampleSize(512, 512, 512));
+        Assert.assertEquals(2, MainActivity.calculateInSampleSize(1024, 768, 512));
+        Assert.assertEquals(4, MainActivity.calculateInSampleSize(4000, 3000, 512));
+    }
 }

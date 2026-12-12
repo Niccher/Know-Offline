@@ -57,6 +57,7 @@ public class ModelsActivity extends AppCompatActivity {
     private final Set<String> activeDownloads = java.util.Collections.newSetFromMap(new ConcurrentHashMap<>());
     private final ConcurrentHashMap<String, Integer> progressMap = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, String> progressTextMap = new ConcurrentHashMap<>();
+    private ProgressDialog activeImportDialog = null;
 
     // ─────────────────────── Broadcast receiver ────────────────────────
 
@@ -169,7 +170,10 @@ public class ModelsActivity extends AppCompatActivity {
         if (!EventBus.getDefault().isRegistered(this)) {
             EventBus.getDefault().register(this);
         }
-        populateModelList(); // Refresh state in case download completed while we were away
+        // Re-sync active downloads in case service continued running while Activity was away
+        activeDownloads.clear();
+        activeDownloads.addAll(DownloadService.getActiveRepoIds());
+        populateModelList();
     }
 
     @Override
@@ -177,6 +181,17 @@ public class ModelsActivity extends AppCompatActivity {
         super.onPause();
         // Unregister receiver when not visible — DownloadService continues independently
         EventBus.getDefault().unregister(this);
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (activeImportDialog != null && activeImportDialog.isShowing()) {
+            try {
+                activeImportDialog.dismiss();
+            } catch (Exception ignored) {}
+            activeImportDialog = null;
+        }
     }
 
     // ─────────────────────── UI population ────────────────────────
@@ -215,15 +230,7 @@ public class ModelsActivity extends AppCompatActivity {
     }
 
     private File findDownloadedFile(ModelInfo model) {
-        String slug = model.hfRepoId.replace("/", "_");
-        File dir = getFilesDir();
-        if (dir == null || !dir.exists()) return null;
-        File[] files = dir.listFiles();
-        if (files == null) return null;
-        for (File f : files) {
-            if (f.getName().startsWith(slug) && f.length() > 0) return f;
-        }
-        return null;
+        return ModelInfo.findDownloadedFile(getFilesDir(), model);
     }
 
     private void addDownloadedModelCard(ModelInfo model, File localFile, String activeModel) {
@@ -447,6 +454,7 @@ public class ModelsActivity extends AppCompatActivity {
                 new LLMInferenceManager.InitializationListener() {
             @Override
             public void onSuccess() {
+                if (isFinishing() || isDestroyed()) return;
                 Toast.makeText(ModelsActivity.this,
                         "✓ " + model.displayName + " ready", Toast.LENGTH_SHORT).show();
                 populateModelList();
@@ -454,6 +462,7 @@ public class ModelsActivity extends AppCompatActivity {
 
             @Override
             public void onError(Exception e) {
+                if (isFinishing() || isDestroyed()) return;
                 Toast.makeText(ModelsActivity.this,
                         "Load error: " + e.getMessage(), Toast.LENGTH_LONG).show();
                 populateModelList();
@@ -629,6 +638,7 @@ public class ModelsActivity extends AppCompatActivity {
         progress.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
         progress.setMax(100);
         progress.setCancelable(false);
+        activeImportDialog = progress;
         progress.show();
 
         new Thread(() -> {
@@ -653,6 +663,7 @@ public class ModelsActivity extends AppCompatActivity {
                         int pct = fileSize > 0 ? (int) (totalCopied * 100 / fileSize) : 0;
                         long cur = totalCopied;
                         runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) return;
                             progress.setProgress(pct);
                             progress.setMessage(formatSize(cur) + (fileSize > 0 ? " / " + formatSize(fileSize) : ""));
                         });
@@ -672,14 +683,18 @@ public class ModelsActivity extends AppCompatActivity {
                 CustomModelManager.addCustomModel(this, cm);
 
                 runOnUiThread(() -> {
-                    progress.dismiss();
+                    if (isFinishing() || isDestroyed()) return;
+                    if (progress.isShowing()) progress.dismiss();
+                    activeImportDialog = null;
                     Toast.makeText(this, "✓ " + displayName + " imported successfully", Toast.LENGTH_SHORT).show();
                     populateModelList();
                 });
             } catch (Exception e) {
                 if (dest.exists()) dest.delete();
                 runOnUiThread(() -> {
-                    progress.dismiss();
+                    if (isFinishing() || isDestroyed()) return;
+                    if (progress.isShowing()) progress.dismiss();
+                    activeImportDialog = null;
                     Toast.makeText(this, "Import error: " + e.getMessage(), Toast.LENGTH_LONG).show();
                 });
             }

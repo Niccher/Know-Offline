@@ -27,12 +27,12 @@ public class ChatHistoryAdapter extends RecyclerView.Adapter<ChatHistoryAdapter.
 
     private final List<ChatSession> sessions;
     private final OnSessionClickListener listener;
-    private static final SimpleDateFormat sdf =
-            new SimpleDateFormat("MMM d, yyyy  h:mm a", Locale.getDefault());
+    private final SimpleDateFormat sdf;
 
     public ChatHistoryAdapter(List<ChatSession> sessions, OnSessionClickListener listener) {
         this.sessions = sessions;
         this.listener = listener;
+        this.sdf = new SimpleDateFormat("MMM d, yyyy  h:mm a", Locale.getDefault());
     }
 
     @NonNull

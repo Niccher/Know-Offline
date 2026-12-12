@@ -91,10 +91,12 @@ public class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                 });
             }
 
-            if (message.getImagePath() != null) {
+            File imgFile = (message.getImagePath() != null && !message.getImagePath().isEmpty())
+                    ? new File(message.getImagePath()) : null;
+            if (imgFile != null && imgFile.exists() && imgFile.isFile()) {
                 userHolder.imgUserAttachment.setVisibility(View.VISIBLE);
-                userHolder.imgUserAttachment.setImageURI(Uri.fromFile(new File(message.getImagePath())));
-                
+                userHolder.imgUserAttachment.setImageURI(Uri.fromFile(imgFile));
+
                 // Clicking on user attachment opens modal
                 userHolder.imgUserAttachment.setOnClickListener(v -> {
                     if (clickListener != null) {
@@ -102,6 +104,8 @@ public class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                     }
                 });
             } else {
+                userHolder.imgUserAttachment.setImageDrawable(null);
+                userHolder.imgUserAttachment.setOnClickListener(null);
                 userHolder.imgUserAttachment.setVisibility(View.GONE);
             }
 
@@ -144,8 +148,9 @@ public class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
 
             // Bind regenerate click
             aiHolder.btnRegenerate.setOnClickListener(v -> {
-                if (clickListener != null) {
-                    clickListener.onRegenerateClicked(holder.getAdapterPosition());
+                int pos = holder.getAdapterPosition();
+                if (clickListener != null && pos != RecyclerView.NO_POSITION) {
+                    clickListener.onRegenerateClicked(pos);
                 }
             });
 
@@ -351,9 +356,11 @@ public class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         btnCopy.setOnClickListener(v -> {
             android.content.ClipboardManager clipboard = (android.content.ClipboardManager) 
                     context.getSystemService(Context.CLIPBOARD_SERVICE);
-            android.content.ClipData clip = android.content.ClipData.newPlainText("Copied Code", finalCode);
-            clipboard.setPrimaryClip(clip);
-            Toast.makeText(context, "Code copied to clipboard!", Toast.LENGTH_SHORT).show();
+            if (clipboard != null) {
+                android.content.ClipData clip = android.content.ClipData.newPlainText("Copied Code", finalCode);
+                clipboard.setPrimaryClip(clip);
+                Toast.makeText(context, "Code copied to clipboard!", Toast.LENGTH_SHORT).show();
+            }
         });
         header.addView(btnCopy);
         card.addView(header);

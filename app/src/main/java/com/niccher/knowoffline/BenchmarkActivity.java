@@ -126,15 +126,7 @@ public class BenchmarkActivity extends AppCompatActivity {
     }
 
     private File findDownloadedFile(ModelInfo model) {
-        String slug = model.hfRepoId.replace("/", "_");
-        File dir = getFilesDir();
-        if (dir == null || !dir.exists()) return null;
-        File[] files = dir.listFiles();
-        if (files == null) return null;
-        for (File f : files) {
-            if (f.getName().startsWith(slug) && f.length() > 0) return f;
-        }
-        return null;
+        return ModelInfo.findDownloadedFile(getFilesDir(), model);
     }
 
     private void startBenchmarkSuite() {

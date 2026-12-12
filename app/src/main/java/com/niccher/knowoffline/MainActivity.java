@@ -74,7 +74,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     private ChatAdapter chatAdapter;
     private List<ChatMessage> messageList;
-    private final Handler streamingHandler = new Handler(Looper.getMainLooper());
     
     private String selectedImagePath = null;
     private DocumentTextExtractor.ExtractedDocument attachedDocument = null;
@@ -495,27 +494,59 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     }
     
     private void saveImageToLocal(Uri uri) {
-        File outDir = new File(getFilesDir(), "chat_images");
-        if (!outDir.exists()) outDir.mkdirs();
-        File outFile = new File(outDir, "img_" + System.currentTimeMillis() + ".jpg");
+        dbExecutor.execute(() -> {
+            File outDir = new File(getFilesDir(), "chat_images");
+            if (!outDir.exists()) outDir.mkdirs();
+            File outFile = new File(outDir, "img_" + System.currentTimeMillis() + ".jpg");
 
-        try (InputStream in = getContentResolver().openInputStream(uri);
-             FileOutputStream out = new FileOutputStream(outFile)) {
-            if (in == null) throw new java.io.IOException("Cannot open input stream for image");
-            byte[] buffer = new byte[8192];
-            int read;
-            while ((read = in.read(buffer)) != -1) {
-                out.write(buffer, 0, read);
+            try (InputStream in = getContentResolver().openInputStream(uri);
+                 FileOutputStream out = new FileOutputStream(outFile)) {
+                if (in == null) throw new java.io.IOException("Cannot open input stream for image");
+                byte[] buffer = new byte[8192];
+                int read;
+                while ((read = in.read(buffer)) != -1) {
+                    out.write(buffer, 0, read);
+                }
+                out.flush();
+
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    selectedImagePath = outFile.getAbsolutePath();
+                    layoutImagePreview.setVisibility(View.VISIBLE);
+                    imgPreview.setImageURI(Uri.fromFile(outFile));
+                    updateSendButtonState();
+                });
+            } catch (Exception e) {
+                if (outFile.exists()) outFile.delete();
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    Toast.makeText(this, "Failed to load image", Toast.LENGTH_SHORT).show();
+                });
             }
-            out.flush();
-            
-            selectedImagePath = outFile.getAbsolutePath();
-            layoutImagePreview.setVisibility(View.VISIBLE);
-            imgPreview.setImageURI(Uri.fromFile(outFile));
-            updateSendButtonState();
-        } catch (Exception e) {
-            Toast.makeText(this, "Failed to load image", Toast.LENGTH_SHORT).show();
+        });
+    }
+
+    static int calculateInSampleSize(int rawWidth, int rawHeight, int maxDim) {
+        int inSampleSize = 1;
+        if (rawWidth <= 0 || rawHeight <= 0 || maxDim <= 0) return inSampleSize;
+        while ((rawWidth / (inSampleSize * 2)) >= maxDim || (rawHeight / (inSampleSize * 2)) >= maxDim) {
+            inSampleSize *= 2;
         }
+        return inSampleSize;
+    }
+
+    private static Bitmap decodeSampledBitmap(String imagePath, int maxDim) {
+        if (imagePath == null || imagePath.isEmpty()) return null;
+        File f = new File(imagePath);
+        if (!f.exists() || !f.isFile()) return null;
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(imagePath, bounds);
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
+
+        BitmapFactory.Options opts = new BitmapFactory.Options();
+        opts.inSampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, maxDim);
+        return BitmapFactory.decodeFile(imagePath, opts);
     }
     
     private boolean isCurrentModelMultimodal() {
@@ -566,12 +597,14 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                 llmMgr.initializeAsync(this, modelFilePath, isCurrentModelMultimodal(), new LLMInferenceManager.InitializationListener() {
                     @Override
                     public void onSuccess() {
+                        if (isFinishing() || isDestroyed()) return;
                         Toast.makeText(MainActivity.this,
                                 "✓ Model ready", Toast.LENGTH_SHORT).show();
                     }
 
                     @Override
                     public void onError(Exception e) {
+                        if (isFinishing() || isDestroyed()) return;
                         Toast.makeText(MainActivity.this,
                                 "Failed to load model: " + e.getMessage(), Toast.LENGTH_LONG).show();
                     }
@@ -638,9 +671,11 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                     LLMInferenceManager.getInstance().initializeAsync(this, file.getAbsolutePath(), selected.isMultimodal,
                             new LLMInferenceManager.InitializationListener() {
                                 @Override public void onSuccess() {
+                                    if (isFinishing() || isDestroyed()) return;
                                     Toast.makeText(MainActivity.this, "✓ Model ready", Toast.LENGTH_SHORT).show();
                                 }
                                 @Override public void onError(Exception e) {
+                                    if (isFinishing() || isDestroyed()) return;
                                     Toast.makeText(MainActivity.this, "Load error: " + e.getMessage(), Toast.LENGTH_LONG).show();
                                 }
                              });
@@ -650,19 +685,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     }
 
     private java.io.File findDownloadedModelFile(ModelInfo model) {
-        if (model.isCustom && model.customFilePath != null) {
-            java.io.File cf = new java.io.File(model.customFilePath);
-            return (cf.exists() && cf.length() > 0) ? cf : null;
-        }
-        String slug = model.hfRepoId.replace("/", "_");
-        java.io.File dir = getFilesDir();
-        if (dir == null || !dir.exists()) return null;
-        java.io.File[] files = dir.listFiles();
-        if (files == null) return null;
-        for (java.io.File f : files) {
-            if (f.getName().startsWith(slug) && f.length() > 0) return f;
-        }
-        return null;
+        return ModelInfo.findDownloadedFile(getFilesDir(), model);
     }
 
     private void handleIntent(Intent intent) {
@@ -838,13 +861,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         LLMInferenceManager.getInstance().setGenerationConfig(GenerationConfig.load(this));
 
         final long startTimeMs = System.currentTimeMillis();
-        
-        Bitmap bitmap = null;
-        if (imagePath != null) {
-            bitmap = BitmapFactory.decodeFile(imagePath);
-        }
 
-        LLMInferenceManager.getInstance().generateAsync(systemPrompt, historySnapshot, userPrompt, bitmap, new LLMInferenceManager.GenerateListener() {
+        final LLMInferenceManager.GenerateListener genListener = new LLMInferenceManager.GenerateListener() {
             final StringBuilder sb = new StringBuilder();
             int tokenCount = 0;
 
@@ -902,14 +920,22 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                     processQueue();
                 });
             }
-        });
+        };
+
+        if (imagePath != null) {
+            dbExecutor.execute(() -> {
+                Bitmap bitmap = decodeSampledBitmap(imagePath, 512);
+                LLMInferenceManager.getInstance().generateAsync(systemPrompt, historySnapshot, userPrompt, bitmap, genListener);
+            });
+        } else {
+            LLMInferenceManager.getInstance().generateAsync(systemPrompt, historySnapshot, userPrompt, null, genListener);
+        }
     }
 
     @Override
     protected void onDestroy() {
         super.onDestroy();
         dbExecutor.shutdown();
-        streamingHandler.removeCallbacksAndMessages(null);
         if (tts != null) {
             tts.stop();
             tts.shutdown();

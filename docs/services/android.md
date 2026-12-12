@@ -39,6 +39,22 @@
 | DeepSeek R1 Distill Qwen 7B | `litert-community/DeepSeek-R1-Distill-Qwen-7B` | `.litertlm` / `int4` | ~4.4 GB | 8 GB | No | No | `chatml` |
 | Gemma 3n E2B IT | `google/gemma-3n-E2B-it-litert-lm` | `.litertlm` / `gemma-3n-E2B-it-int4` | ~3.7 GB | 6 GB | Yes | Yes | `gemma` |
 
+## Model Formats, Quantization & Parameter Trade-offs
+
+Know Offline uses **Google MediaPipe / LiteRT** pre-converted formats (`.task` and `.litertlm`), not `llama.cpp` GGUF files:
+
+- **Default quantizations in use:**
+  - **`q8` (8-bit quantization, `.task`):** Used for compact `0.1B–1.5B` models (`Qwen 2.5 0.5B/1.5B`, `SmolLM 135M`). At small parameter counts, 8-bit weights preserve instruction-following quality while still fitting inside 0.1–1.2 GB of storage and 2–4 GB of RAM.
+  - **`int4` (4-bit quantization, `.litertlm`):** Used for larger `1.5B–7B` reasoning and vision models (`DeepSeek R1 Distill`, `SmolVLM2 2.2B`, `Phi 4 Mini`, `Gemma 3n E2B`). 4-bit quantization cuts weight memory by ~4× vs. FP16, making 2B–7B models runnable on consumer phones without triggering Android's Low Memory Killer (LMK).
+- **Benefits of larger parameter counts & lower quantization (higher precision, e.g., `q8` vs. `int4`):**
+  - **Stronger reasoning & world knowledge:** Jumping from `0.5B` → `1.5B` → `7B` dramatically reduces hallucinations, improves multi-step coding/math accuracy, and handles longer document context.
+  - **Higher precision (`q8` / FP16 vs. `int4`):** Retains finer nuance in code syntax, multilingual text, and edge-case reasoning, at the cost of ~2× RAM/storage footprint, slower time-to-first-token (TTFT), lower tok/s, and higher battery/thermal draw.
+- **Custom sideloading:** Power users with 12–16 GB RAM flagship devices can sideload higher-precision or larger `.task`/`.litertlm` weights via **Models → Import Local Model** (`CustomModelManager`).
+
+## R8 / ProGuard Keep Rules
+
+Production keep rules live in `app/src/main/keepRules/rules.keep`, preserving Greenrobot EventBus `@Subscribe` methods, `com.niccher.knowoffline.events.**` classes, and Gson DTO models (`BackupRestoreManager$*`, `CustomModelManager$CustomModel`).
+
 ## Common Gradle Tasks
 
 ```bash

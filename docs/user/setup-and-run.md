@@ -2,6 +2,13 @@
 
 For the quick-start steps, see the root [README.md](../../README.md).
 
+## Why Clone & Build Locally in Android Studio (Security)
+
+We strongly recommend obtaining Know Offline via `git clone` (or a tagged GitHub Release `.zip`) and building it locally in **Android Studio** on your own machine:
+- **Full transparency:** You can audit the exact Java source and `AndroidManifest.xml` permissions before installing.
+- **Personal signing trust:** You control the APK signing key rather than trusting third-party binaries.
+- **Zero credential exposure:** Your optional `local.properties` file stays strictly on your machine and is git-ignored; release builds intentionally strip `BuildConfig.HF_TOKEN`.
+
 ## Recommended Device Specs
 
 | Model Tier | Example Model | Disk Space | Recommended RAM |
