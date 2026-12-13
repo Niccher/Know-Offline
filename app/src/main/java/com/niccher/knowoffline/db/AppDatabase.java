@@ -8,7 +8,7 @@ import androidx.room.RoomDatabase;
 import androidx.room.migration.Migration;
 import androidx.sqlite.db.SupportSQLiteDatabase;
 
-@Database(entities = {ChatSession.class, ChatMessageEntity.class}, version = 5, exportSchema = false)
+@Database(entities = {ChatSession.class, ChatMessageEntity.class}, version = 5, exportSchema = true)
 public abstract class AppDatabase extends RoomDatabase {
 
     private static volatile AppDatabase INSTANCE;
